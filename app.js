@@ -64,8 +64,15 @@ const TRF={
 'Champion (you chose Charmander)':RIVAL+',arcanine 59 extreme-speed flamethrower bite,exeggutor 61 giga-drain egg-bomb,blastoise 63 hydro-pump skull-bash bite',
 'Champion (you chose Squirtle)':RIVAL+',gyarados 59 hydro-pump bite thrash,arcanine 61 extreme-speed flamethrower bite,venusaur 63 solar-beam'};
 const TRS={emerald:TR,'firered-leafgreen':TRF};
-const E3={'Swampert team':'swampert breloom manectric swellow torkoal flygon','Blaziken team':'blaziken ludicolo aggron manectric swellow gardevoir','Sceptile team':'sceptile gardevoir ninetales hariyama pelipper manectric'};
-const POP={emerald:E3,'firered-leafgreen':{'Charizard team':'charizard lapras alakazam exeggutor rhydon jolteon','Venusaur team':'venusaur lapras alakazam dugtrio jolteon snorlax','Blastoise team':'blastoise jolteon alakazam exeggutor dugtrio snorlax'}};
+const POP={
+emerald:{'Forum player: Swampert':'swampert swellow manectric torkoal seviper flygon','Forum player: Sceptile':'sceptile sableye gardevoir pelipper ninetales aggron'},
+'firered-leafgreen':{'Fan team builder: Charizard':'charizard lapras alakazam exeggutor rhydon jolteon'},
+platinum:{'Sportskeeda: Torterra':'torterra staraptor gallade gyarados houndoom blissey','Sportskeeda: Infernape':'infernape staraptor gyarados dusknoir roserade metagross','Sportskeeda: Empoleon':'empoleon roserade rapidash staraptor heracross garchomp'},
+'heartgold-soulsilver':{'Sportskeeda: Typhlosion (five)':'typhlosion ampharos crobat heracross espeon'},
+'black-white':{'PokéBase player: White':'samurott lilligant darmanitan sigilyph mienshao golurk','Sportskeeda (five)':'samurott darmanitan ferrothorn krookodile conkeldurr'},
+'black-2-white-2':{'Sportskeeda (five)':'samurott magnezone scrafty flygon arcanine'},
+'x-y':{'PokéBase player: X':'greninja charizard jolteon lucario goodra gardevoir','PokéBase player: Y':'delphox venusaur lanturn aerodactyl sylveon aegislash'},
+'omega-ruby-alpha-sapphire':{'Sportskeeda (five)':'swampert breloom gardevoir salamence aggron'}};
 let tab='Pokédex',current;
 const views={
 async 'Pokédex'(){const m=(await all('mon')).sort((a,b)=>a.id-b.id);main.innerHTML=`<input id="q" placeholder="Search name or number"><div id="l"></div>`;
@@ -115,12 +122,22 @@ async Teams(){
    const theirs=mv.length?mv.map(n=>MV[n]&&was(MV[n],'type')).filter(Boolean):f.types;
    const r=mine.map(x=>{const off=Math.max(0,...x.at.map(a=>mult(a,f.types,gen))),def=Math.max(0,...theirs.map(a=>mult(a,x.c.types,gen)));return{n:x.c.p.name,off,def,v:off-def+x.c.bst/1000}}).sort((a,b)=>b.v-a.v),best=r[0],risk=r.filter(x=>x.def>1);
    return `<p><b>${nice(f.p.name)}</b>${lv?' level '+lv:''} (${f.types.join('/')})<br>Best matchup: ${nice(best.n)}, hits ×${best.off}, takes up to ×${best.def}<br>Careful with: ${risk.map(x=>nice(x.n)).join(', ')||'nobody is weak to it'}</p>`}).join('')+'<small>Types only. Levels, stats, abilities, items and status moves are not counted.</small>'}
- function draw(){main.innerHTML=picker()+` <button id="s">Suggest a team</button> <button id="n">Build my own</button> ${POP[vg]?`<select id="pop"><option value="">Load a common team</option>${Object.keys(POP[vg]).map(k=>`<option>${k}</option>`).join('')}</select>`:''}<p><small>Suggestions are estimates from types, stats and moves. They skip legendaries and do not check where or when you can catch a Pokémon or get a move. Stats and abilities are the latest versions.</small></p><datalist id="dex">${[...here.keys()].map(n=>`<option value="${n}">`).join('')}</datalist>`+(here.size?'':'<p>Download the database under Data first.</p>')+t.map((x,i)=>x.game!=game?'':`<h3>${esc(x.name)}</h3><button data-fill="${i}">Fill empty slots</button> <button data-del="${i}">Delete team</button>${[0,1,2,3,4,5].map(j=>card(x,i,j)).join('')}${summary(x)}${versus(i)}`).reverse().join('');
-  const add=auto=>async()=>{const x={name:'Team '+(t.length+1),game,m:[]};if(auto)fill(x);t.push(x);await save();draw()};
-  if($('#pop'))$('#pop').onchange=async e=>{const k=e.target.value;if(!k)return;t.push({name:k+' (common picks)',game,m:POP[vg][k].split(' ').map(n=>({mon:n,moves:find(n)?.moves.map(v=>v.n).join(', ')||''}))});await save();draw()};$('#s').onclick=add(true);$('#n').onclick=add(false);
+ function facts(names){const team=names.map(find).filter(Boolean),count=(a,f)=>team.filter(c=>f(mult(a,c.types,gen))).length;
+  return{'Pokémon':team.map(c=>nice(c.p.name)).join(', '),'Average base stat total':team.length?Math.round(team.reduce((s,c)=>s+c.bst,0)/team.length):0,
+  'Shared weak spots':atk.filter(a=>count(a,m=>m>1)>1&&count(a,m=>m>1)>count(a,m=>m<1)).join(', ')||'none',
+  'Types it can hit super effectively':new Set(team.flatMap(c=>c.hits)).size,
+  'No super-effective move against':atk.filter(d=>!team.some(c=>c.hits.includes(d))).join(', ')||'nothing'}}
+ function side(i,k){const box=$('#c'+i);if(!k){box.innerHTML='';return}
+  const a=facts(t[i].m.map(s=>s?.mon).filter(Boolean)),b=facts(POP[vg][k].split(' '));
+  if(!a['Pokémon']){box.textContent='Add Pokémon to your team first.';return}
+  box.innerHTML=`<table><tr><td><td><b>Your team</b><td><b>${esc(k)}</b>${Object.keys(a).map(r=>`<tr><td>${r}<td>${a[r]}<td>${b[r]}`).join('')}</table><p><small>Move coverage uses the app’s suggested moves for both teams.</small></p>`}
+ function draw(){main.innerHTML=picker()+` <button id="s">Suggest a team</button> <button id="n">Build my own</button> ${POP[vg]?`<select id="pop"><option value="">Load a team from players or guides</option>${Object.keys(POP[vg]).map(k=>`<option>${k}</option>`).join('')}</select>`:''}<p><small>Suggestions are estimates from types, stats and moves. They skip legendaries and do not check where or when you can catch a Pokémon or get a move. Stats and abilities are the latest versions.</small></p><datalist id="dex">${[...here.keys()].map(n=>`<option value="${n}">`).join('')}</datalist>`+(here.size?'':'<p>Download the database under Data first.</p>')+t.map((x,i)=>x.game!=game?'':`<h3>${esc(/^Team \d+$/.test(x.name)?'Team '+(t.slice(0,i).filter(y=>y.game==x.game&&/^Team \d+$/.test(y.name)).length+1):x.name)}</h3><button data-fill="${i}">Fill empty slots</button> <button data-del="${i}">Delete team</button>${[0,1,2,3,4,5].map(j=>card(x,i,j)).join('')}${summary(x)}${POP[vg]?`<h4>Compare with a player or guide team</h4><select data-cmp="${i}"><option value="">Choose a team</option>${Object.keys(POP[vg]).map(k=>`<option>${esc(k)}</option>`).join('')}</select><div id="c${i}" style="overflow-x:auto"></div>`:''}${versus(i)}`).reverse().join('');
+  const add=auto=>async()=>{const x={name:'Team '+(t.filter(y=>y.game==game&&/^Team \d+$/.test(y.name)).length+1),game,m:[]};if(auto)fill(x);t.push(x);await save();draw()};
+  if($('#pop'))$('#pop').onchange=async e=>{const k=e.target.value;if(!k)return;t.push({name:k,game,m:POP[vg][k].split(' ').map(n=>({mon:n,moves:find(n)?.moves.map(v=>v.n).join(', ')||''}))});await save();draw()};$('#s').onclick=add(true);$('#n').onclick=add(false);
   main.querySelectorAll('[data-fill]').forEach(b=>b.onclick=async()=>{fill(t[b.dataset.fill]);await save();draw()});
   main.querySelectorAll('[data-tr]').forEach(e=>e.onchange=()=>compare(e.dataset.tr,e.value?TRS[vg][e.value].split(',').map(v=>v.split(' ')):[]));
   main.querySelectorAll('[data-foe]').forEach(e=>e.onchange=()=>compare(e.dataset.foe,e.value.split(',').filter(v=>v.trim()).map(v=>[v])));
+  main.querySelectorAll('[data-cmp]').forEach(e=>e.onchange=()=>side(e.dataset.cmp,e.value));
   main.querySelectorAll('[data-del]').forEach(b=>b.onclick=async()=>{if(!confirm('Delete this team?'))return;t.splice(b.dataset.del,1);await save();draw()});
   main.querySelectorAll('[data-swap]').forEach(b=>b.onclick=async()=>{const[i,j]=b.dataset.swap.split(','),m=t[i].m,old=find(m[j]?.mon),c=pick(m.filter((s,n)=>n!=j).map(s=>find(s?.mon)).concat(old).filter(Boolean));if(c){m[j]={mon:c.p.name,moves:c.moves.map(v=>v.n).join(', ')};await save();draw()}});
   main.querySelectorAll('[data-k]').forEach(e=>e.onchange=async()=>{const d=e.dataset,s=t[d.i].m[d.j]??={};s[d.k]=e.value;if(d.k=='mon')s.moves=find(e.value)?.moves.map(m=>m.n).join(', ')||'';await save();draw()})}
