@@ -2,7 +2,8 @@ const API='https://pokeapi.co/api/v2/',$=s=>document.querySelector(s),main=$('ma
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const nice=s=>esc(String(s).replace(/-/g,' '));
 const GAMES=[['ruby',3,'ruby-sapphire'],['sapphire',3,'ruby-sapphire'],['emerald',3,'emerald'],['firered',3,'firered-leafgreen'],['leafgreen',3,'firered-leafgreen'],['diamond',4,'diamond-pearl'],['pearl',4,'diamond-pearl'],['platinum',4,'platinum'],['heartgold',4,'heartgold-soulsilver'],['soulsilver',4,'heartgold-soulsilver'],['black',5,'black-white'],['white',5,'black-white'],['black-2',5,'black-2-white-2'],['white-2',5,'black-2-white-2'],['x',6,'x-y'],['y',6,'x-y'],['omega-ruby',6,'omega-ruby-alpha-sapphire'],['alpha-sapphire',6,'omega-ruby-alpha-sapphire'],['sun',7,'sun-moon'],['moon',7,'sun-moon'],['ultra-sun',7,'ultra-sun-ultra-moon'],['ultra-moon',7,'ultra-sun-ultra-moon'],['lets-go-pikachu',7,'lets-go-pikachu-lets-go-eevee'],['lets-go-eevee',7,'lets-go-pikachu-lets-go-eevee']];
-let db,game=localStorage.game||'emerald';
+const HIDE=['ruby','sapphire','diamond','pearl','sun','moon','ultra-sun','ultra-moon','lets-go-pikachu','lets-go-eevee'];
+let db,game=localStorage.game||'emerald';if(HIDE.includes(game))game='emerald';
 const G=()=>GAMES.find(g=>g[0]==game);
 const open=new Promise(r=>{const q=indexedDB.open('pokenexus',1);q.onupgradeneeded=()=>['mon','move','evo','user'].forEach(s=>q.result.createObjectStore(s));q.onsuccess=()=>r(db=q.result)});
 const run=(s,m,f)=>new Promise((ok,no)=>{const t=db.transaction(s,m),q=f(t.objectStore(s));t.oncomplete=()=>ok(q.result);t.onerror=t.onabort=()=>no(t.error)});
@@ -27,7 +28,7 @@ const C=['|rock steel|ghost','grass ice bug steel|fire water rock dragon|','fire
 const typesIn=(f,g)=>f.past.filter(p=>g<=['i','ii','iii','iv','v','vi','vii'].indexOf(p[0].split('-')[1])+1).pop()?.[1]||f.types;
 const mult=(a,d,g)=>d.reduce((m,t)=>{if(g<6&&t=='steel'&&(a=='ghost'||a=='dark'))return m/2;const c=C[T.indexOf(a)];return m*(c[0].includes(t)?2:c[1].includes(t)?.5:c[2].includes(t)?0:1)},1);
 const weak=(types,g)=>T.filter(a=>g>5||a!='fairy').map(a=>[a,mult(a,types,g)]).filter(x=>x[1]!=1).map(x=>x[0]+' ×'+x[1]).join(', ')||'none';
-const picker=()=>`<select onchange="game=localStorage.game=this.value;view()">${GAMES.map(g=>`<option ${g[0]==game?'selected':''} value="${g[0]}">${nice(g[0])}</option>`).join('')}</select>`;
+const picker=()=>`<select onchange="game=localStorage.game=this.value;view()">${GAMES.filter(g=>!HIDE.includes(g[0])).map(g=>`<option ${g[0]==game?'selected':''} value="${g[0]}">${nice(g[0])}</option>`).join('')}</select>`;
 // Emerald only. Source: tcgstacked.com Emerald gyms page. Format: name level damaging-moves
 const TR={
 'Gym 1 Roxanne':'geodude 12 tackle rock-throw rock-tomb,geodude 12 tackle rock-throw rock-tomb,nosepass 15 tackle rock-tomb',
