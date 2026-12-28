@@ -28,16 +28,102 @@ const typesIn=(f,g)=>f.past.filter(p=>g<=['i','ii','iii','iv','v','vi','vii'].in
 const mult=(a,d,g)=>d.reduce((m,t)=>{if(g<6&&t=='steel'&&(a=='ghost'||a=='dark'))return m/2;const c=C[T.indexOf(a)];return m*(c[0].includes(t)?2:c[1].includes(t)?.5:c[2].includes(t)?0:1)},1);
 const weak=(types,g)=>T.filter(a=>g>5||a!='fairy').map(a=>[a,mult(a,types,g)]).filter(x=>x[1]!=1).map(x=>x[0]+' ×'+x[1]).join(', ')||'none';
 const picker=()=>`<select onchange="game=localStorage.game=this.value;view()">${GAMES.map(g=>`<option ${g[0]==game?'selected':''} value="${g[0]}">${nice(g[0])}</option>`).join('')}</select>`;
+// Emerald only. Source: tcgstacked.com Emerald gyms page. Format: name level damaging-moves
+const TR={
+'Gym 1 Roxanne':'geodude 12 tackle rock-throw rock-tomb,geodude 12 tackle rock-throw rock-tomb,nosepass 15 tackle rock-tomb',
+'Gym 2 Brawly':'machop 16 karate-chop low-kick,meditite 16 focus-punch,makuhita 19 arm-thrust vital-throw reversal',
+'Gym 3 Wattson':'voltorb 20 rollout spark self-destruct shock-wave,electrike 20 shock-wave quick-attack,magneton 22 shock-wave,manectric 24 quick-attack shock-wave',
+'Gym 4 Flannery':'numel 24 overheat take-down magnitude,slugma 24 overheat smog,camerupt 26 overheat tackle,torkoal 29 overheat body-slam',
+'Gym 5 Norman':'spinda 27 psybeam facade,vigoroth 27 slash facade feint-attack,linoone 29 slash facade headbutt,slaking 31 facade feint-attack',
+'Gym 6 Winona':'swablu 29 aerial-ace,tropius 29 aerial-ace solar-beam,pelipper 30 water-gun aerial-ace,skarmory 31 fury-attack steel-wing aerial-ace,altaria 33 earthquake dragon-breath aerial-ace',
+'Gym 7 Tate & Liza':'claydol 41 earthquake ancient-power psychic,xatu 41 psychic,lunatone 42 psychic,solrock 42 solar-beam psychic flamethrower',
+'Gym 8 Juan':'luvdisc 41 water-pulse,whiscash 41 water-pulse earthquake,sealeo 43 body-slam aurora-beam water-pulse,crawdaunt 43 water-pulse crabhammer,kingdra 46 water-pulse ice-beam',
+'Elite Four Sidney':'mightyena 46 double-edge crunch,shiftry 48 extrasensory,cacturne 46 feint-attack needle-arm,crawdaunt 48 surf strength facade,absol 49 aerial-ace rock-slide slash',
+'Elite Four Phoebe':'dusclops 48 shadow-punch,banette 49 shadow-ball feint-attack,sableye 50 shadow-ball feint-attack,banette 49 shadow-ball psychic thunderbolt facade,dusclops 51 shadow-ball ice-beam rock-slide earthquake',
+'Elite Four Glacia':'sealeo 50 body-slam ice-ball,glalie 50 crunch icy-wind ice-beam,sealeo 52 double-edge blizzard,glalie 52 shadow-ball explosion ice-beam,walrein 53 surf body-slam ice-beam',
+'Elite Four Drake':'shelgon 52 rock-tomb dragon-claw double-edge,altaria 54 double-edge dragon-breath aerial-ace,kingdra 53 surf body-slam,flygon 53 flamethrower crunch dragon-breath earthquake,salamence 55 flamethrower dragon-claw rock-slide crunch',
+'Champion Wallace':'wailord 57 water-spout double-edge blizzard,tentacruel 55 hydro-pump sludge-bomb ice-beam,ludicolo 56 giga-drain surf,whiscash 56 earthquake surf hyper-beam,gyarados 56 earthquake hyper-beam surf,milotic 58 surf ice-beam',
+'Post-game Steven':'skarmory 77 aerial-ace steel-wing,claydol 75 ancient-power earthquake,aggron 76 thunder earthquake solar-beam dragon-claw,cradily 76 giga-drain ancient-power,armaldo 76 water-pulse ancient-power aerial-ace slash,metagross 78 earthquake psychic meteor-mash shadow-ball'};
+// FireRed/LeafGreen first-time battles. Source: rotomlabs.net/firered-leafgreen/gym-leaders
+const RIVAL='pidgeot 59 aerial-ace,alakazam 57 psychic future-sight,rhydon 59 take-down earthquake rock-tomb';
+const TRF={
+'Gym 1 Brock':'geodude 12 tackle,onix 14 tackle rock-tomb',
+'Gym 2 Misty':'staryu 18 tackle water-pulse,starmie 21 swift water-pulse',
+'Gym 3 Lt. Surge':'voltorb 21 tackle shock-wave,pikachu 18 quick-attack shock-wave,raichu 24 quick-attack shock-wave',
+'Gym 4 Erika':'victreebel 29 acid giga-drain,tangela 24 giga-drain,vileplume 29 acid giga-drain',
+'Gym 5 Koga':'koffing 37 self-destruct sludge,muk 39 sludge,koffing 37 self-destruct sludge,weezing 43 tackle sludge',
+'Gym 6 Sabrina':'kadabra 38 psybeam future-sight,mr-mime 37 psybeam,venomoth 38 psybeam gust leech-life,alakazam 43 psychic future-sight',
+'Gym 7 Blaine':'growlithe 42 bite take-down fire-blast,ponyta 40 stomp bounce fire-blast,rapidash 42 stomp bounce fire-blast,arcanine 47 bite take-down fire-blast',
+'Gym 8 Giovanni':'rhyhorn 45 take-down rock-blast earthquake,dugtrio 42 slash earthquake,nidoqueen 44 body-slam double-kick earthquake,nidoking 45 thrash double-kick earthquake,rhyhorn 50 take-down rock-blast earthquake',
+'Elite Four Lorelei':'dewgong 52 ice-beam surf,cloyster 51 dive,slowbro 52 ice-beam surf,jynx 54 ice-punch double-slap,lapras 54 ice-beam surf body-slam',
+'Elite Four Bruno':'onix 51 earthquake rock-tomb iron-tail,hitmonchan 53 sky-uppercut mach-punch rock-tomb,hitmonlee 53 mega-kick brick-break facade,onix 54 double-edge earthquake iron-tail,machamp 56 cross-chop rock-tomb',
+'Elite Four Agatha':'gengar 54 shadow-punch,golbat 54 poison-fang air-cutter bite,haunter 53 dream-eater,arbok 56 sludge-bomb iron-tail bite,gengar 58 shadow-ball sludge-bomb',
+'Elite Four Lance':'gyarados 56 hyper-beam twister bite,dragonair 54 hyper-beam outrage,dragonair 54 hyper-beam outrage,aerodactyl 58 hyper-beam ancient-power wing-attack,dragonite 60 hyper-beam outrage wing-attack',
+'Champion (you chose Bulbasaur)':RIVAL+',exeggutor 59 giga-drain egg-bomb,gyarados 61 hydro-pump bite thrash,charizard 63 fire-blast aerial-ace slash',
+'Champion (you chose Charmander)':RIVAL+',arcanine 59 extreme-speed flamethrower bite,exeggutor 61 giga-drain egg-bomb,blastoise 63 hydro-pump skull-bash bite',
+'Champion (you chose Squirtle)':RIVAL+',gyarados 59 hydro-pump bite thrash,arcanine 61 extreme-speed flamethrower bite,venusaur 63 solar-beam'};
+const TRS={emerald:TR,'firered-leafgreen':TRF};
+const E3={'Swampert team':'swampert breloom manectric swellow torkoal flygon','Blaziken team':'blaziken ludicolo aggron manectric swellow gardevoir','Sceptile team':'sceptile gardevoir ninetales hariyama pelipper manectric'};
+const POP={emerald:E3,'firered-leafgreen':{'Charizard team':'charizard lapras alakazam exeggutor rhydon jolteon','Venusaur team':'venusaur lapras alakazam dugtrio jolteon snorlax','Blastoise team':'blastoise jolteon alakazam exeggutor dugtrio snorlax'}};
 let tab='Pokédex',current;
 const views={
 async 'Pokédex'(){const m=(await all('mon')).sort((a,b)=>a.id-b.id);main.innerHTML=`<input id="q" placeholder="Search name or number"><div id="l"></div>`;
  const f=()=>$('#l').innerHTML=m.filter(p=>(p.name+' '+p.id).includes($('#q').value.toLowerCase())).slice(0,60).map(p=>`<button class="row" onclick="show('${p.name}')">#${p.id} ${nice(p.name)}</button>`).join('')||'Nothing found. Download the database under Data.';$('#q').oninput=f;f()},
 async Moves(){const m=await all('move');main.innerHTML=`<input id="q" placeholder="Search moves"><div id="l"></div>`;
  $('#q').oninput=()=>$('#l').innerHTML=m.filter(x=>x.name.includes($('#q').value.toLowerCase().replace(/ /g,'-'))).slice(0,20).map(x=>`<p><b>${nice(x.name)}</b><br>${x.type}, ${x.cls}, power ${x.power??'—'}, accuracy ${x.acc??'—'}, PP ${x.pp}<br>${esc(x.text)}<br><small>Latest values shown. Earlier: ${esc(x.past.map(p=>'before '+p.before+': '+Object.entries(p).filter(e=>e[0]!='before'&&e[1]!=null).map(e=>e.join(' ')).join(', ')).join('; ')||'no changes recorded')}</small></p>`).join('')},
-async Teams(){const t=await get('user','teams')||[];main.innerHTML=picker()+'<button id="n">New team for this game</button>'+t.map((x,i)=>x.game!=game?'':`<h3>${esc(x.name)}</h3>${[0,1,2,3,4,5].map(j=>`<input data-i="${i}" data-j="${j}" data-k="mon" placeholder="Pokémon ${j+1}" value="${esc(x.m[j]?.mon)}"><input data-i="${i}" data-j="${j}" data-k="moves" placeholder="Moves, separated by commas" value="${esc(x.m[j]?.moves)}">`).join('')}<div id="w${i}"></div>`).join('');
- $('#n').onclick=async()=>{t.push({name:'Team '+(t.length+1),game,m:[]});await put('user','teams',t);view()};
- const report=async()=>{for(const[i,x]of t.entries()){if(x.game!=game)continue;let h='';for(const s of x.m){if(!s?.mon)continue;const p=await get('mon',s.mon.trim().toLowerCase().replace(/ /g,'-'));h+=p?`<p><b>${nice(p.name)}</b> weaknesses and resistances: ${weak(typesIn(p.forms[0],G()[1]),G()[1])}<br>Current base stats: ${p.forms[0].stats.map(v=>v.join(' ')).join(', ')}</p>`:`<p>${esc(s.mon)}: not found</p>`}$('#w'+i).innerHTML=h}};
- main.querySelectorAll('[data-i]').forEach(e=>e.onchange=async()=>{const d=e.dataset;(t[d.i].m[d.j]??={})[d.k]=e.value;await put('user','teams',t);report()});report()},
+async Teams(){
+ main.innerHTML=picker()+'<p>Loading…</p>';
+ const t=await get('user','teams')||[],mons=await all('mon'),MV=Object.fromEntries((await all('move')).map(m=>[m.name,m])),[,gen,vg]=G();
+ const order=[...new Set(GAMES.map(g=>g[2]))],ix=v=>order.includes(v)?order.indexOf(v):/^(red-blue|yellow|gold-silver|crystal)$/.test(v)?-1:99;
+ const was=(m,k)=>m.past.filter(p=>ix(p.before)>ix(vg)&&p[k]!=null).sort((a,b)=>ix(a.before)-ix(b.before))[0]?.[k]??m[k];
+ const legal=p=>p.forms[0].moves.some(m=>m[1].some(d=>d[0]==vg)),here=new Map(mons.filter(legal).map(p=>[p.name,p])),parents=new Set();
+ const walk=c=>c.evolves_to.forEach(x=>{if(here.has(x.species.name))parents.add(c.species.name);walk(x)});
+ (await all('evo')).forEach(walk);
+ const legend=id=>[144,145,146,150,151,243,244,245,249,250,251].includes(id)||id>=377&&id<=386||id>=480&&id<=494||id>=638&&id<=649||id>=716&&id<=721||id==772||id==773||id>=785;
+ const skip='hyper-beam giga-impact explosion self-destruct focus-punch dream-eater solar-beam sky-attack last-resort snore synchronoise future-sight doom-desire'.split(' ');
+ const cache={};
+ function info(p){if(cache[p.name])return cache[p.name];const f=p.forms[0],types=typesIn(f,gen),S=Object.fromEntries(f.stats),seen={};
+  for(const[n,d]of f.moves){const m=MV[n],how=d.filter(x=>x[0]==vg&&/level-up|machine|tutor|egg/.test(x[1]));if(!m||!how.length||skip.includes(n))continue;
+   const type=was(m,'type'),power=was(m,'power'),acc=was(m,'acc')||100;if(!power||power<40||m.cls=='status'||gen<6&&type=='fairy')continue;
+   const phys=gen<4?'normal fighting flying poison ground rock bug ghost steel'.includes(type):m.cls=='physical';
+   const score=power*acc/100*(types.includes(type)?1.5:1)*(phys?S.attack:S['special-attack']);
+   const h=how.find(x=>x[1]=='level-up')||how[0];
+   if(!seen[type]||score>seen[type].score)seen[type]={n,type,score,how:h[1]=='level-up'?'level '+h[2]:h[1]=='machine'?'TM/HM':h[1]}}
+  const moves=Object.values(seen).sort((a,b)=>b.score-a.score).slice(0,4);
+  return cache[p.name]={p,types,moves,S,bst:f.stats.reduce((a,s)=>a+s[1],0),hits:T.filter(d=>moves.some(m=>mult(m.type,[d],gen)>1))}}
+ const atk=T.filter(a=>gen>5||a!='fairy');
+ const pool=[...here.values()].filter(p=>!parents.has(p.name)&&!legend(p.id)).map(info).filter(x=>x.bst>=430&&x.bst<=600&&x.moves.length);
+ const key=s=>s.trim().toLowerCase().replace(/ /g,'-'),find=s=>s&&here.has(key(s))?info(here.get(key(s))):null;
+ function pick(team){const hit=new Set(team.flatMap(x=>x.hits));
+  const scored=pool.filter(c=>!team.some(x=>x.p.name==c.p.name||x.types[0]==c.types[0])).map(c=>{let s=c.bst/60+c.hits.filter(h=>!hit.has(h)).length*1.5;
+   for(const a of atk){const weakN=team.filter(x=>mult(a,x.types,gen)>1).length,m=mult(a,c.types,gen);if(m>1)s-=weakN*1.5;if(m<1)s+=weakN}
+   return[s+Math.random()*4,c]}).sort((a,b)=>b[0]-a[0]);return scored[0]?.[1]}
+ const save=()=>put('user','teams',t);
+ function fill(x){const team=x.m.map(s=>find(s?.mon)).filter(Boolean);
+  for(let j=0;j<6;j++){if(x.m[j]?.mon)continue;const c=pick(team);if(!c)break;team.push(c);x.m[j]={mon:c.p.name,moves:c.moves.map(m=>m.n).join(', ')}}}
+ function card(x,i,j){const s=x.m[j]||{},c=find(s.mon);
+  return `<details ${s.mon?'open':''}><summary>${j+1}. ${s.mon?nice(s.mon):'Empty slot'}</summary><input list="dex" data-i="${i}" data-j="${j}" data-k="mon" placeholder="Choose a Pokémon" value="${esc(s.mon)}">`+(c?`<p>${c.types.join(' / ')}<br><b>Strong against:</b> ${c.hits.join(', ')||'none'}<br><b>Weak to:</b> ${atk.filter(a=>mult(a,c.types,gen)>1).join(', ')||'none'}<br><b>Resists:</b> ${atk.filter(a=>mult(a,c.types,gen)<1).join(', ')||'none'}</p><p><b>Suggested moves:</b> ${c.moves.map(m=>`${nice(m.n)} (${m.type}, ${m.how})`).join(', ')}</p>`:s.mon?'<p>Not found in this game’s data.</p>':'')+`<input data-i="${i}" data-j="${j}" data-k="moves" placeholder="Your moves" value="${esc(s.moves)}"><button data-swap="${i},${j}">Suggest a different one</button></details>`}
+ function summary(x){const team=x.m.map(s=>find(s?.mon)).filter(Boolean);if(!team.length)return'';
+  const bad=atk.map(a=>[a,team.filter(c=>mult(a,c.types,gen)>1).length,team.filter(c=>mult(a,c.types,gen)<1).length]).filter(r=>r[1]>1&&r[1]>r[2]);
+  const miss=atk.filter(d=>!team.some(c=>c.hits.includes(d)));
+  return `<p><b>Team weak spots:</b> ${bad.map(r=>`${r[0]} (${r[1]} weak)`).join(', ')||'no major shared weakness'}<br><b>No super-effective suggested move against:</b> ${miss.join(', ')||'nothing'}</p><div style="overflow-x:auto"><table><tr><td>Base stats<td>HP<td>Atk<td>Def<td>SpA<td>SpD<td>Spe${team.map(c=>`<tr><td>${nice(c.p.name)}${c.p.forms[0].stats.map(v=>'<td>'+v[1]).join('')}`).join('')}</table></div>`}
+ function versus(i){return `<h4>Compare with a trainer</h4>${TRS[vg]?`<select data-tr="${i}"><option value="">Choose a trainer</option>${Object.keys(TRS[vg]).map(k=>`<option>${esc(k)}</option>`).join('')}</select>`:'<p>Built-in trainer teams are only in for Emerald, FireRed and LeafGreen so far.</p>'}<input data-foe="${i}" placeholder="Or type an opponent’s Pokémon, separated by commas"><div id="v${i}"></div>`}
+ function compare(i,list){const mine=t[i].m.map(s=>{const c=find(s?.mon);if(!c)return null;const own=(s.moves||'').split(',').map(v=>MV[key(v)]).filter(m=>m&&m.cls!='status').map(m=>was(m,'type'));return{c,at:own.length?own:c.moves.map(m=>m.type)}}).filter(Boolean);
+  if(!mine.length){$('#v'+i).textContent='Add Pokémon to your team first.';return}
+  $('#v'+i).innerHTML=list.map(([name,lv,...mv])=>{const f=find(name);if(!f)return`<p>${esc(name)}: not found in this game’s data</p>`;
+   const theirs=mv.length?mv.map(n=>MV[n]&&was(MV[n],'type')).filter(Boolean):f.types;
+   const r=mine.map(x=>{const off=Math.max(0,...x.at.map(a=>mult(a,f.types,gen))),def=Math.max(0,...theirs.map(a=>mult(a,x.c.types,gen)));return{n:x.c.p.name,off,def,v:off-def+x.c.bst/1000}}).sort((a,b)=>b.v-a.v),best=r[0],risk=r.filter(x=>x.def>1);
+   return `<p><b>${nice(f.p.name)}</b>${lv?' level '+lv:''} (${f.types.join('/')})<br>Best matchup: ${nice(best.n)}, hits ×${best.off}, takes up to ×${best.def}<br>Careful with: ${risk.map(x=>nice(x.n)).join(', ')||'nobody is weak to it'}</p>`}).join('')+'<small>Types only. Levels, stats, abilities, items and status moves are not counted.</small>'}
+ function draw(){main.innerHTML=picker()+` <button id="s">Suggest a team</button> <button id="n">Build my own</button> ${POP[vg]?`<select id="pop"><option value="">Load a common team</option>${Object.keys(POP[vg]).map(k=>`<option>${k}</option>`).join('')}</select>`:''}<p><small>Suggestions are estimates from types, stats and moves. They skip legendaries and do not check where or when you can catch a Pokémon or get a move. Stats and abilities are the latest versions.</small></p><datalist id="dex">${[...here.keys()].map(n=>`<option value="${n}">`).join('')}</datalist>`+(here.size?'':'<p>Download the database under Data first.</p>')+t.map((x,i)=>x.game!=game?'':`<h3>${esc(x.name)}</h3><button data-fill="${i}">Fill empty slots</button> <button data-del="${i}">Delete team</button>${[0,1,2,3,4,5].map(j=>card(x,i,j)).join('')}${summary(x)}${versus(i)}`).reverse().join('');
+  const add=auto=>async()=>{const x={name:'Team '+(t.length+1),game,m:[]};if(auto)fill(x);t.push(x);await save();draw()};
+  if($('#pop'))$('#pop').onchange=async e=>{const k=e.target.value;if(!k)return;t.push({name:k+' (common picks)',game,m:POP[vg][k].split(' ').map(n=>({mon:n,moves:find(n)?.moves.map(v=>v.n).join(', ')||''}))});await save();draw()};$('#s').onclick=add(true);$('#n').onclick=add(false);
+  main.querySelectorAll('[data-fill]').forEach(b=>b.onclick=async()=>{fill(t[b.dataset.fill]);await save();draw()});
+  main.querySelectorAll('[data-tr]').forEach(e=>e.onchange=()=>compare(e.dataset.tr,e.value?TRS[vg][e.value].split(',').map(v=>v.split(' ')):[]));
+  main.querySelectorAll('[data-foe]').forEach(e=>e.onchange=()=>compare(e.dataset.foe,e.value.split(',').filter(v=>v.trim()).map(v=>[v])));
+  main.querySelectorAll('[data-del]').forEach(b=>b.onclick=async()=>{if(!confirm('Delete this team?'))return;t.splice(b.dataset.del,1);await save();draw()});
+  main.querySelectorAll('[data-swap]').forEach(b=>b.onclick=async()=>{const[i,j]=b.dataset.swap.split(','),m=t[i].m,old=find(m[j]?.mon),c=pick(m.filter((s,n)=>n!=j).map(s=>find(s?.mon)).concat(old).filter(Boolean));if(c){m[j]={mon:c.p.name,moves:c.moves.map(v=>v.n).join(', ')};await save();draw()}});
+  main.querySelectorAll('[data-k]').forEach(e=>e.onchange=async()=>{const d=e.dataset,s=t[d.i].m[d.j]??={};s[d.k]=e.value;if(d.k=='mon')s.moves=find(e.value)?.moves.map(m=>m.n).join(', ')||'';await save();draw()})}
+ draw()},
 async 'My games'(){const c=await get('user','custom')||[];const F=['title','base generation','original game','Pokémon availability','moves and learnsets','encounter locations','evolution changes','walkthrough','notes'];
  main.innerHTML='<button id="n">Add custom game</button>'+c.map((g,i)=>`<details><summary>${esc(g.title||'Untitled game')}</summary>${F.map(f=>`<label>${f}<textarea data-i="${i}" data-f="${f}">${esc(g[f])}</textarea></label>`).join('')}</details>`).join('');
  $('#n').onclick=async()=>{c.push({});await put('user','custom',c);view()};
