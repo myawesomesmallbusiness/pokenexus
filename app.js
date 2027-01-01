@@ -26,7 +26,8 @@ async function download(refresh){
  fail+=await pool(mv,async m=>{if(got.has(m.name))return;const d=await api(m.url),tm={};for(const k of d.machines)if(GAMES.some(g=>g[2]==k.version_group.name))tm[k.version_group.name]=(await api(k.machine.url)).item.name;await put('move',m.name,{tm,name:m.name,type:d.type.name,cls:d.damage_class?.name,power:d.power,acc:d.accuracy,pp:d.pp,text:d.effect_entries.find(e=>e.language.name=='en')?.short_effect,past:d.past_values.map(p=>({before:p.version_group.name,power:p.power,acc:p.accuracy,pp:p.pp,type:p.type?.name}))})},'Moves');
  const ab=await get('user','abilities')||{},need=[...new Set((await all('mon')).flatMap(p=>p.forms.flatMap(f=>f.abilities.map(a=>a.split(' ')[0]))))].filter(n=>!ab[n]);
  fail+=await pool(need,async n=>{const d=await api('ability/'+n);ab[n]=d.effect_entries.find(e=>e.language.name=='en')?.short_effect||d.flavor_text_entries.find(e=>e.language.name=='en')?.flavor_text},'Abilities');await put('user','abilities',ab);
- $('#st').textContent=fail?`${fail} items failed. Tap Download again to resume.`:'Download finished. You can go offline.'}
+ const miss=await getTM();
+ $('#st').textContent=(fail?`${fail} items failed. Tap Download again to resume. `:'Download finished. ')+(miss.length?`TM locations could not be downloaded for generation ${miss.join(', ')}.`:'TM locations included.')}
 const COL=Object.fromEntries('a8a77a ee8130 6390f0 c9a400 5faa3c 4fb3b0 c22e28 a33ea1 b8933f 8a75d6 f0487a 8a9a14 9c8a2c 735797 6f35fc 5a473c 77779a c9689c'.split(' ').map((c,i)=>['normal fire water electric grass ice fighting poison ground flying psychic bug rock ghost dragon dark steel fairy'.split(' ')[i],'#'+c]));
 const badge=t=>`<span onclick="event.preventDefault();event.stopPropagation();showType('${t}')" style="cursor:pointer;background:${COL[t]||'#666'};color:#fff;border-radius:6px;padding:0 7px;margin:0 2px;font-size:.85em;white-space:nowrap">${t||'?'}</span>`;
 const T='normal fire water electric grass ice fighting poison ground flying psychic bug rock ghost dragon dark steel fairy'.split(' ');
@@ -88,6 +89,90 @@ const TRP={
 'Elite Four Lucian':'mr-mime 53 psychic thunderbolt,espeon 55 psychic quick-attack signal-beam shadow-ball,bronzong 54 psychic gyro-ball earthquake,alakazam 56 psychic focus-blast energy-ball,gallade 59 psycho-cut drain-punch leaf-blade stone-edge',
 'Champion Cynthia':'spiritomb 58 silver-wind dark-pulse shadow-ball psychic,roserade 58 energy-ball extrasensory sludge-bomb,lucario 60 aura-sphere shadow-ball stone-edge extreme-speed,togekiss 60 air-slash aura-sphere water-pulse shock-wave,milotic 58 dragon-pulse surf mirror-coat ice-beam,garchomp 62 dragon-rush flamethrower earthquake giga-impact'};
 const TRS={emerald:TR,'firered-leafgreen':TRF,platinum:TRP};
+// First-time battles. Source: pokemondb.net gym leaders and Elite Four pages. "|" lines: trainer=name level,...
+const parseT=s=>Object.fromEntries(s.trim().split('\n').map(l=>l.split('=')));
+const T_HG=parseT(`Gym 1 Falkner=pidgey 9,pidgeotto 13
+Gym 2 Bugsy=metapod 15,kakuna 15,scyther 17
+Gym 3 Whitney=clefairy 17,miltank 19
+Gym 4 Morty=gastly 21,haunter 21,haunter 23,gengar 25
+Gym 5 Chuck=primeape 29,poliwrath 31
+Gym 6 Jasmine=magnemite 30,magnemite 30,steelix 35
+Gym 7 Pryce=seel 30,dewgong 32,piloswine 34
+Gym 8 Clair=dragonair 38,dragonair 38,gyarados 38,kingdra 41
+Elite Four Will=xatu 40,jynx 41,exeggutor 41,slowbro 41,xatu 42
+Elite Four Koga=ariados 40,venomoth 41,muk 42,forretress 43,crobat 44
+Elite Four Bruno=hitmontop 42,hitmonlee 42,hitmonchan 42,onix 43,machamp 46
+Elite Four Karen=umbreon 42,vileplume 42,murkrow 44,gengar 45,houndoom 47
+Champion Lance=gyarados 44,dragonite 49,dragonite 49,aerodactyl 48,charizard 48,dragonite 50
+Kanto Gym Brock=graveler 51,rhyhorn 51,omastar 53,onix 54,kabutops 52
+Kanto Gym Misty=golduck 49,quagsire 49,lapras 52,starmie 54
+Kanto Gym Lt. Surge=raichu 51,electrode 47,electrode 47,magneton 47,electabuzz 53
+Kanto Gym Erika=jumpluff 51,tangela 52,victreebel 56,bellossom 56
+Kanto Gym Janine=crobat 47,weezing 44,ariados 47,ariados 47,venomoth 50
+Kanto Gym Sabrina=espeon 53,mr-mime 53,alakazam 55
+Kanto Gym Blaine=magmar 54,magcargo 54,rapidash 59
+Kanto Gym Blue=exeggutor 55,machamp 56,arcanine 58,rhydon 58,gyarados 52,pidgeot 60
+Trainer Red=pikachu 88,venusaur 84,charizard 84,blastoise 84,lapras 80,snorlax 82`);
+const T_BW=parseT(`Gym 1 Cilan (Oshawott)=lillipup 12,pansage 14
+Gym 1 Chili (Snivy)=lillipup 12,pansear 14
+Gym 1 Cress (Tepig)=lillipup 12,panpour 14
+Gym 2 Lenora=herdier 18,watchog 20
+Gym 3 Burgh=whirlipede 21,dwebble 21,leavanny 23
+Gym 4 Elesa=emolga 25,emolga 25,zebstrika 27
+Gym 5 Clay=krokorok 29,palpitoad 29,excadrill 31
+Gym 6 Skyla=swoobat 33,unfezant 33,swanna 35
+Gym 7 Brycen=vanillish 37,cryogonal 37,beartic 39
+Gym 8 Drayden or Iris=fraxure 41,druddigon 41,haxorus 43
+Elite Four Shauntal=cofagrigus 48,jellicent 48,golurk 48,chandelure 50
+Elite Four Grimsley=scrafty 48,liepard 48,krookodile 48,bisharp 50
+Elite Four Caitlin=reuniclus 48,musharna 48,sigilyph 48,gothitelle 50
+Elite Four Marshal=throh 48,sawk 48,conkeldurr 48,mienshao 50
+N (Black)=zekrom 52,carracosta 50,vanilluxe 50,archeops 50,zoroark 50,klinklang 50
+N (White)=reshiram 52,carracosta 50,vanilluxe 50,archeops 50,zoroark 50,klinklang 50
+Ghetsis=cofagrigus 52,bouffalant 52,seismitoad 52,bisharp 52,eelektross 52,hydreigon 54
+Champion Alder=accelgor 75,bouffalant 75,druddigon 75,vanilluxe 75,escavalier 75,volcarona 77`);
+const T_B2=parseT(`Gym 1 Cheren=patrat 11,lillipup 13
+Gym 2 Roxie=koffing 16,whirlipede 18
+Gym 3 Burgh=swadloon 22,dwebble 22,leavanny 24
+Gym 4 Elesa=emolga 28,flaaffy 28,zebstrika 30
+Gym 5 Clay=krokorok 31,sandslash 31,excadrill 33
+Gym 6 Skyla=swoobat 37,skarmory 37,swanna 39
+Gym 7 Drayden=druddigon 46,flygon 46,haxorus 48
+Gym 8 Marlon=carracosta 49,wailord 49,jellicent 51
+Elite Four Shauntal=cofagrigus 56,drifblim 56,golurk 56,chandelure 58
+Elite Four Grimsley=liepard 56,scrafty 56,krookodile 56,bisharp 58
+Elite Four Caitlin=musharna 56,sigilyph 56,reuniclus 56,gothitelle 58
+Elite Four Marshal=throh 56,sawk 56,mienshao 56,conkeldurr 58
+Champion Iris=hydreigon 57,druddigon 57,aggron 57,archeops 57,lapras 57,haxorus 59`);
+const T_XY=parseT(`Gym 1 Viola=surskit 10,vivillon 12
+Gym 2 Grant=amaura 25,tyrunt 25
+Gym 3 Korrina=mienfoo 29,machoke 28,hawlucha 32
+Gym 4 Ramos=jumpluff 30,weepinbell 31,gogoat 34
+Gym 5 Clemont=emolga 35,magneton 35,heliolisk 37
+Gym 6 Valerie=mr-mime 39,mawile 38,sylveon 42
+Gym 7 Olympia=sigilyph 44,slowking 45,meowstic 48
+Gym 8 Wulfric=abomasnow 56,avalugg 59,cryogonal 55
+Elite Four Wikstrom=klefki 63,probopass 63,aegislash 65,scizor 63
+Elite Four Malva=pyroar 63,talonflame 65,torkoal 63,chandelure 63
+Elite Four Drasna=dragalge 63,altaria 63,noivern 65,druddigon 63
+Elite Four Siebold=clawitzer 63,starmie 63,gyarados 63,barbaracle 65
+Champion Diantha=hawlucha 64,aurorus 65,tyrantrum 65,goodra 66,gourgeist 65,gardevoir 68`);
+const T_OR=parseT(`Gym 1 Roxanne=geodude 12,nosepass 14
+Gym 2 Brawly=machop 14,makuhita 16
+Gym 3 Wattson=magnemite 19,voltorb 19,magneton 21
+Gym 4 Flannery=slugma 26,numel 26,torkoal 28
+Gym 5 Norman=slaking 28,vigoroth 28,slaking 30
+Gym 6 Winona=swellow 33,pelipper 33,skarmory 33,altaria 35
+Gym 7 Liza & Tate=lunatone 45,solrock 45
+Gym 8 Wallace=luvdisc 44,whiscash 44,sealeo 44,seaking 44,milotic 46
+Elite Four Sidney=mightyena 50,shiftry 50,cacturne 50,sharpedo 50,absol 52
+Elite Four Phoebe=dusclops 51,banette 51,sableye 51,banette 51,dusknoir 53
+Elite Four Glacia=glalie 52,froslass 52,glalie 52,froslass 52,walrein 54
+Elite Four Drake=altaria 53,flygon 53,kingdra 53,flygon 53,salamence 55
+Champion Steven=skarmory 57,claydol 57,aggron 57,cradily 57,armaldo 57,metagross 59`);
+const pre=(p,o,g)=>Object.fromEntries(Object.entries(o).map(([k,v])=>[p+k,[v,g]]));
+const REGTR={Kanto:pre('',TRF,3),Johto:pre('',T_HG,4),Hoenn:{...pre('Emerald: ',TR,3),...pre('ORAS: ',T_OR,6)},Sinnoh:pre('',TRP,4),Unova:{...pre('BW: ',T_BW,5),...pre('B2W2: ',T_B2,5)},Kalos:pre('',T_XY,6)};
+
 const POP={
 emerald:{'Forum player: Swampert':'swampert swellow manectric torkoal seviper flygon','Forum player: Sceptile':'sceptile sableye gardevoir pelipper ninetales aggron'},
 'firered-leafgreen':{'Fan team builder: Charizard':'charizard lapras alakazam exeggutor rhydon jolteon'},
@@ -104,11 +189,12 @@ function asOf(m,gen){const order=[...new Set(GAMES.map(g=>g[2]))],ix=v=>order.in
  const type=was('type'),cls=gen<4&&m.cls!='status'?('normal fighting flying poison ground rock bug ghost steel'.includes(type)?'physical':'special'):m.cls;
  return{type,cls,power:was('power'),acc:was('acc'),pp:was('pp')}}
 const stat=a=>`${badge(a.type)} ${a.cls}, power ${a.power??'—'}, accuracy ${a.acc??'—'}, PP ${a.pp}`;
-async function showMove(n){if(tab!='Moves'){moveGen=Math.min(6,Math.max(3,G()[1]));tab='Moves'}current=null;curMove=n;const x=await get('move',n),mons=(await all('mon')).sort((a,b)=>a.id-b.id),byGen=tab=='Moves',gen=byGen?moveGen:G()[1];
+async function showMove(n){if(curMove!==n||current)remember();if(tab!='Moves'){moveGen=Math.min(6,Math.max(3,G()[1]));tab='Moves'}current=null;curMove=n;const x=await get('move',n),mons=(await all('mon')).sort((a,b)=>a.id-b.id),byGen=tab=='Moves',gen=byGen?moveGen:G()[1];
  const by={'level-up':new Map(),machine:new Map(),tutor:new Map(),egg:new Map()};
  for(const p of mons){const vgs=byGen?GENVG[gen]:[vgOf(p)];for(const[m,d]of p.forms[0].moves)if(m==n)for(const[v,how,lv]of d)if(vgs.includes(v)&&by[how])by[how].set(p.name,`<button onclick="show('${p.name}')">${nice(p.name)}${how=='level-up'?' Lv '+lv:''}</button>`)}
  const tm=(byGen?GENVG[gen]:[G()[2]]).filter(v=>x.tm?.[v]).map(v=>`${x.tm[v].toUpperCase()} (${nice(v)})`).join(', ');
- main.innerHTML=picker()+`<h2>${nice(n)}</h2><p><b>Gen ${gen}:</b> ${stat(asOf(x,gen))}<br><small>${esc(x.text)} (latest description)</small></p><p><b>TM/HM:</b> ${tm||(x.tm?'None in this data.':'Tap Data, then Download or resume database.')}</p>`+[['level-up','Learns by levelling up'],['machine','Can be taught by TM/HM'],['tutor','Move tutor'],['egg','Breeding']].map(([k,l])=>`<h3>${l}</h3><p>${[...by[k].values()].join(' ')||'None in this data.'}</p>`).join('')}
+ const where=HACKS[byGen?'':game]?'':await tmText(x,gen);
+ main.innerHTML=picker()+`<h2>${nice(n)}</h2><p><b>Gen ${gen}:</b> ${stat(asOf(x,gen))}<br><small>${esc(x.text)} (latest description)</small></p><p><b>TM/HM:</b> ${tm||(x.tm?'None in this data.':'Tap Data, then Download or resume database.')}</p>`+(where?`<p><b>Where to get it</b> (Bulbapedia)${where}</p>`:'')+``+[['level-up','Learns by levelling up'],['machine','Can be taught by TM/HM'],['tutor','Move tutor'],['egg','Breeding']].map(([k,l])=>`<h3>${l}</h3><p>${[...by[k].values()].join(' ')||'None in this data.'}</p>`).join('')}
 POP['platinum']={'Piplup':'empoleon luxray staraptor lucario garchomp roserade','Chimchar (Floatzel)':'infernape luxray staraptor floatzel garchomp lucario','Chimchar (Roserade)':'infernape luxray staraptor roserade garchomp lucario','Turtwig':'torterra luxray staraptor lucario garchomp floatzel'};
 POP['emerald']={'Mudkip':'swampert gardevoir breloom aggron manectric flygon','Torchic':'blaziken gardevoir ludicolo aggron manectric flygon','Treecko':'sceptile gardevoir aggron manectric flygon walrein'};
 POP['heartgold-soulsilver']={'Cyndaquil (Umbreon)':'typhlosion ampharos gyarados heracross crobat umbreon','Cyndaquil (Espeon)':'typhlosion ampharos gyarados heracross crobat espeon','Totodile (Houndoom)':'feraligatr ampharos heracross crobat espeon houndoom','Totodile (Umbreon)':'feraligatr ampharos heracross crobat espeon umbreon','Chikorita (Umbreon)':'meganium ampharos gyarados heracross crobat umbreon','Chikorita (Espeon)':'meganium ampharos gyarados heracross crobat espeon'};
@@ -128,7 +214,7 @@ const VIEWS=[[3,'Hoenn',['emerald']],[3,'Kanto',['firered','leafgreen']],[4,'Sin
 const gamesFor=g=>VIEWS.find(v=>v[2].includes(g))?.[2]||[g];
 const gamePicker=()=>`<select onchange="game=localStorage.game=this.value;view()">${VIEWS.map(([n,r,l])=>`<option value="${l[0]}" ${l.includes(game)?'selected':''}>Generation ${n} (${r})</option>`).join('')}<optgroup label="ROM hacks">${Object.keys(HACKS).map(h=>`<option value="${h}" ${h==game?'selected':''}>${nice(h)}</option>`).join('')}</optgroup></select>${HACKS[game]?`<p><small>${HACKS[game]}</small></p>`:''}`;
 let curType;
-async function showType(y){if(tab!='Moves'){moveGen=Math.min(6,Math.max(3,G()[1]));tab='Moves'}current=curMove=null;curType=y;const g=moveGen,vgs=GENVG[g];
+async function showType(y){if(curType!==y||current||curMove)remember();if(tab!='Moves'){moveGen=Math.min(6,Math.max(3,G()[1]));tab='Moves'}current=curMove=null;curType=y;const g=moveGen,vgs=GENVG[g];
  const mons=(await all('mon')).sort((a,b)=>a.id-b.id),have=new Set(),list=[];
  for(const p of mons){for(const f of p.forms)for(const[n,d]of f.moves)if(d.some(v=>vgs.includes(v[0])))have.add(n);
   if(p.forms[0].moves.some(m=>m[1].some(v=>vgs.includes(v[0])))&&typesIn(p.forms[0],g).includes(y))list.push(p)}
@@ -139,6 +225,81 @@ function evoText(list,vg){const order=[...new Set(GAMES.map(g=>g[2]))],ix=v=>ord
  const ok=list.filter(d=>!d.version_group||ix(d.version_group.name)<=ix(vg)),W={min_level:v=>'at level '+v,item:v=>'using '+v,held_item:v=>'while holding '+v,min_happiness:()=>'with high friendship',min_affection:()=>'with high affection',time_of_day:v=>'during the '+v,known_move:v=>'knowing '+v,known_move_type:v=>'knowing a '+v+' move',location:v=>'at '+v,gender:v=>v=='1'?'(female only)':'(male only)',trade_species:v=>'for '+v};
  return[...new Set((ok.length?ok:list).map(d=>[({'level-up':'Level up',trade:'Trade','use-item':'Use an item',shed:'Level up with a spare party slot and Poké Ball'})[d.trigger.name]||nice(d.trigger.name),...Object.entries(d).filter(([k,x])=>!['trigger','version_group','is_default'].includes(k)&&x!==null&&x!==false&&x!=='').map(([k,x])=>{const v=nice(x.name??x);return W[k]?W[k](v):nice(k.replace(/_/g,' '))+' '+v})].join(' ')))].join(' or ')}
 async function showAbility(n){const a=(await get('user','abilities')||{})[n];$('#ab').innerHTML=`<b>${nice(n)}</b>: ${a?esc(a):'Tap Data, then Download or resume database, to get descriptions.'}`}
+// Gen 3 TM01-50 then HM01-08, as "Emerald|FireRed and LeafGreen". Source: Bulbapedia, List of TM and HM locations in Generation III
+const TM3=`Route 115|Silph Co.
+Meteor Falls|Victory Road
+Beat Juan|Beat Misty
+Beat Tate and Liza|Beat Sabrina
+Route 114|Route 4; Celadon Dept. Store ($1000)
+Fiery Path|Beat Koga
+Shoal Cave|Victory Road
+Beat Brawly|Silph Co.
+Route 104|Mt. Moon
+Fortree City; Slateport City ($3000)|Pickup ability (5%)
+Scorched Slab|Safari Zone
+Trick House|Rocket Hideout
+Abandoned Ship; Mauville Game Corner (4000 coins)|Celadon Game Corner (4000 coins)
+Lilycove Dept. Store ($5500)|Pokémon Mansion
+Lilycove Dept. Store ($7500)|Celadon Dept. Store ($7500)
+Lilycove Dept. Store ($3000)|Celadon Dept. Store ($3000)
+Lilycove Dept. Store ($3000)|Power Plant
+Abandoned Ship|Route 15
+Route 123|Beat Erika
+Lilycove Dept. Store ($3000)|Celadon Dept. Store ($3000)
+Pacifidlog Town|Rocket Hideout
+Safari Zone|Pokémon Mansion
+Meteor Falls|Celadon Game Corner (3500 coins)
+Gift from Wattson; Mauville Game Corner (4000 coins)|Celadon Game Corner (4000 coins)
+Lilycove Dept. Store ($5500)|Power Plant
+Seafloor Cavern|Beat Giovanni
+Fallarbor Town; Pacifidlog Town|Route 12
+Route 114|Cerulean City; Celadon Dept. Store ($2000)
+Mauville Game Corner (3500 coins); Victory Road|Saffron City
+Mt. Pyre|Celadon Game Corner (4500 coins)
+Sootopolis City|Celadon Dept. Store ($3000); S.S. Anne
+Route 113; Mauville Game Corner (1500 coins)|Safari Zone
+Lilycove Dept. Store ($3000)|Celadon Dept. Store ($3000)
+Beat Wattson|Beat Lt. Surge
+Mauville Game Corner (4000 coins)|Celadon Game Corner (4000 coins)
+Dewford Town|Rocket Warehouse
+Route 111|Victory Road
+Lilycove Dept. Store ($5500)|Beat Blaine
+Beat Roxanne|Beat Brock
+Beat Winona|Route 9
+Slateport City|Silph Co.
+Beat Norman|Memorial Pillar
+Route 111; Slateport City|Route 25; Celadon Dept. Store ($3000)
+Lilycove City|S.S. Anne
+Verdanturf Town|Route 24; Celadon Dept. Store ($3000)
+Slateport City|Mt. Moon
+Granite Cave|Safari Zone
+Mt. Pyre|Route 12
+S.S. Tidal|Rocket Hideout
+Beat Flannery|Victory Road
+Rustboro City|S.S. Anne
+Route 119|Route 16
+Petalburg City|Safari Zone
+Rusturf Tunnel|Fuchsia City
+Granite Cave|Route 2
+Mauville City|Ember Spa
+Sootopolis City|Icefall Cave
+Mossdeep City|Not available`.split('\n').map(l=>l.split('|'));
+function tmWhere(x){return [['emerald',0,'Emerald'],['firered-leafgreen',1,'FireRed/LeafGreen']].map(([v,i,l])=>{const t=x.tm?.[v];if(!t)return'';const n=+t.slice(2),row=TM3[(t[0]=='h'?50:0)+n-1];return row?`<br>${l}, ${t.toUpperCase()}: ${row[i]}`:''}).join('')}
+const norm=s=>String(s).toLowerCase().replace(/[^a-z]/g,'');
+function parseTM(html){const out={},doc=new DOMParser().parseFromString(html,'text/html');
+ doc.querySelectorAll('sup').forEach(s=>s.textContent=' ('+s.textContent+') ');doc.querySelectorAll('br').forEach(b=>b.replaceWith('; '));
+ for(const table of doc.querySelectorAll('table')){const grid=[];
+  [...table.rows].forEach((tr,r)=>{grid[r]??=[];let c=0;for(const cell of tr.cells){while(grid[r][c]!==undefined)c++;const text=cell.textContent.replace(/\s+/g,' ').trim();for(let i=0;i<cell.rowSpan;i++)for(let j=0;j<cell.colSpan;j++)(grid[r+i]??=[])[c+j]=text;c+=cell.colSpan}});
+  const head=grid[0]||[],cols=head.map((t,i)=>/^Location/.test(t||'')?i:-1).filter(i=>i>=0);if(!cols.length)continue;
+  for(const row of grid){if(!/(TM|HM)\d+/.test(row?.[0]||''))continue;const k=norm(row[1]);if(!out[k])out[k]=[...new Set(cols.map(i=>row[i]))].map(t=>{const labels=cols.filter(i=>row[i]==t).map(i=>grid[1]?.[i]).filter(Boolean);return[[...new Set(labels)].join(' / '),t]})}}
+ return out}
+async function getTM(){const all=await get('user','tmloc')||{},failed=[];
+ for(const[gen,roman]of[[3,'III'],[4,'IV'],[5,'V'],[6,'VI']]){$('#st').textContent=`TM locations: Generation ${gen}`;
+  try{const d=await api(`https://bulbapedia.bulbagarden.net/w/api.php?action=parse&page=List_of_TM_and_HM_locations_in_Generation_${roman}&prop=text&redirects=1&format=json&origin=*`),rows=parseTM(d.parse.text['*']);if(Object.keys(rows).length<50)throw 0;all[gen]=rows}catch{if(!all[gen])failed.push(gen)}}
+ await put('user','tmloc',all);return failed}
+async function tmText(x,gen){const rows=(await get('user','tmloc'))?.[gen]?.[norm(x.name)];
+ if(rows)return rows.map(([l,t])=>`<br>${l?'<b>'+esc(l)+':</b> ':''}${esc(t)}`).join('');
+ return gen==3?tmWhere(x):''}
 let tab='Pokédex',current;
 const views={
 async 'Pokédex'(){const m=(await all('mon')).sort((a,b)=>a.id-b.id),R={'All Pokémon':[1,9999],Kanto:[1,151],Johto:[152,251],Hoenn:[252,386],Sinnoh:[387,493],Unova:[494,649],Kalos:[650,721],'Alola and later':[722,9999]};
@@ -163,7 +324,7 @@ async Teams(){const NATIVE={Kanto:[1,151],Johto:[152,251],Hoenn:[252,386],Sinnoh
   for(const[n,d]of f.moves){const m=MV[n],how=d.filter(x=>x[0]==vgOf(p)&&/level-up|machine|tutor|egg/.test(x[1]));if(!m||!how.length||skip.includes(n))continue;
    const type=was(m,'type'),power=was(m,'power'),acc=was(m,'acc')||100;if(!power||power<60&&!types.includes(type)||power<40||m.cls=='status'||gen<6&&type=='fairy')continue;
    const phys=gen<4?'normal fighting flying poison ground rock bug ghost steel'.includes(type):m.cls=='physical';
-   const score=power*acc/100*(types.includes(type)?1.5:1)*(phys?S.attack:S['special-attack'])**2;
+   const score=power*acc/100*(/^(double-edge|take-down|submission)$/.test(n)?.85:1)*(types.includes(type)?1.5:1)*(phys?S.attack:S['special-attack'])**2;
    const h=how.find(x=>x[1]=='level-up')||how[0];
    if(!seen[type]||score>seen[type].score)seen[type]={n,type,score,how:h[1]=='level-up'?'level '+h[2]:h[1]=='machine'?'TM/HM':h[1]}}
   const left=Object.values(seen).sort((a,b)=>b.score-a.score),moves=[],hit=new Set();
@@ -175,12 +336,13 @@ async Teams(){const NATIVE={Kanto:[1,151],Johto:[152,251],Hoenn:[252,386],Sinnoh
   return cache[p.name]={p,types,moves,boost,cand:Object.values(seen).sort((a,b)=>b.score-a.score),S,bst:f.stats.reduce((a,s)=>a+s[1],0),hits:T.filter(d=>moves.some(m=>mult(m.type,[d],gen)>1))}}
  function plan(names){const used={},usedMove=new Set(),covered=new Set(),hitsOf=m=>T.filter(d=>mult(m.type,[d],gen)>1);
   return names.map(n=>{const c=find(n);if(!c)return null;const left=[...c.cand],moves=[],self=new Set(),max=Math.max(...left.map(m=>m.score),1);
-   const value=m=>hitsOf(m).filter(d=>!covered.has(d)&&!self.has(d)).length*3+hitsOf(m).filter(d=>!self.has(d)).length-(used[m.type]||0)*5-(usedMove.has(m.n)?6:0)+m.score/max*2;
+   const value=m=>hitsOf(m).filter(d=>!covered.has(d)&&!self.has(d)).length*3+hitsOf(m).filter(d=>!self.has(d)).length-(c.types.includes(m.type)?0:(used[m.type]||0)*100+(m.type=='normal'?50:0))-(usedMove.has(m.n)?6:0)+m.score/max*2;
    const take=m=>{moves.push(m);left.splice(left.indexOf(m),1);hitsOf(m).forEach(d=>self.add(d))};
    c.types.forEach(y=>{const m=left.find(v=>v.type==y);if(m)take(m)});
    while(moves.length<(c.boost?3:4)&&left.length)take([...left].sort((a,b)=>value(b)-value(a))[0]);
    for(const m of moves){used[m.type]=(used[m.type]||0)+1;usedMove.add(m.n);hitsOf(m).forEach(d=>covered.add(d))}
-   if(c.boost)moves.push({n:c.boost,type:MV[c.boost].type,how:'setup',setup:true});return{...c,moves,hits:[...self]}})}
+   if(c.boost)moves.push({n:c.boost,type:MV[c.boost].type,how:'setup',setup:true});
+   for(const n of 'recover roost soft-boiled slack-off synthesis moonlight spore sleep-powder will-o-wisp thunder-wave toxic leech-seed substitute protect rest'.split(' ')){if(moves.length>3)break;if(MV[n]&&c.p.forms[0].moves.some(([m,d])=>m==n&&d.some(v=>v[0]==vgOf(c.p))))moves.push({n,type:MV[n].type,how:'support',setup:true})}return{...c,moves,hits:[...self]}})}
  const names=x=>[0,1,2,3,4,5].map(j=>x.m[j]?.mon),setMoves=(x,which)=>plan(names(x)).forEach((c,j)=>{if(c&&which(j))x.m[j].moves=c.moves.map(v=>v.n).join(', ')});
  const atk=T.filter(a=>gen>5||a!='fairy');
  const pool=[...here.values()].filter(p=>!parents.has(p.name)&&!legend(p.id)&&p.id>=NATIVE[region][0]&&p.id<=NATIVE[region][1]).map(info).filter(x=>x.bst>=400&&x.bst<=600&&x.moves.length);
@@ -198,12 +360,12 @@ async Teams(){const NATIVE={Kanto:[1,151],Johto:[152,251],Hoenn:[252,386],Sinnoh
   const bad=atk.map(a=>[a,team.filter(c=>mult(a,c.types,gen)>1).length,team.filter(c=>mult(a,c.types,gen)<1).length]).filter(r=>r[1]>1&&r[1]>r[2]);
   const miss=atk.filter(d=>!team.some(c=>c.hits.includes(d)));
   return `<p><b>Team weak spots:</b> ${bad.map(r=>`${r[0]} (${r[1]} weak)`).join(', ')||'no major shared weakness'}<br><b>No super-effective suggested move against:</b> ${miss.join(', ')||'nothing'}</p><div style="overflow-x:auto"><table><tr><td>Base stats<td>HP<td>Atk<td>Def<td>SpA<td>SpD<td>Spe${team.map(c=>`<tr><td>${nice(c.p.name)}${c.p.forms[0].stats.map(v=>'<td>'+v[1]).join('')}`).join('')}</table></div>`}
- function versus(i){return `<h4>Compare with a trainer</h4>${TRS[K]?`<select data-tr="${i}"><option value="">Choose a trainer</option>${Object.keys(TRS[K]).map(k=>`<option>${esc(k)}</option>`).join('')}</select>`:'<p>Built-in trainer teams are only in for Emerald, FireRed, LeafGreen and Platinum so far.</p>'}<input data-foe="${i}" placeholder="Or type an opponent’s Pokémon, separated by commas"><div id="v${i}"></div>`}
- function compare(i,list){const mine=t[i].m.map(s=>{const c=find(s?.mon);if(!c)return null;const own=(s.moves||'').split(',').map(v=>MV[key(v)]).filter(m=>m&&m.cls!='status').map(m=>was(m,'type'));return{c,at:own.length?own:c.moves.map(m=>m.type)}}).filter(Boolean);
+ function versus(i){return `<h4>Compare with a trainer</h4>${REGTR[region]?`<select data-tr="${i}"><option value="">Choose a trainer</option>${Object.keys(REGTR[region]).map(k=>`<option>${esc(k)}</option>`).join('')}</select>`:'<p>Built-in trainer teams are only in for Emerald, FireRed, LeafGreen and Platinum so far.</p>'}<input data-foe="${i}" placeholder="Or type an opponent’s Pokémon, separated by commas"><div id="v${i}"></div>`}
+ function compare(i,list,tg=gen){const mine=t[i].m.map(s=>{const c=find(s?.mon);if(!c)return null;const own=(s.moves||'').split(',').map(v=>MV[key(v)]).filter(m=>m&&m.cls!='status').map(m=>was(m,'type'));return{c,at:own.length?own:c.moves.map(m=>m.type)}}).filter(Boolean);
   if(!mine.length){$('#v'+i).textContent='Add Pokémon to your team first.';return}
-  $('#v'+i).innerHTML=list.map(([name,lv,...mv])=>{const f=find(name);if(!f)return`<p>${esc(name)}: not found in this game’s data</p>`;
+  $('#v'+i).innerHTML=list.map(([name,lv,...mv])=>{const mon=mons.find(p=>p.name==key(name)),f=mon&&{p:mon,types:typesIn(mon.forms[0],tg)};if(!f)return`<p>${esc(name)}: not found</p>`;
    const theirs=mv.length?mv.map(n=>MV[n]&&was(MV[n],'type')).filter(Boolean):f.types;
-   const r=mine.map(x=>{const off=Math.max(0,...x.at.map(a=>mult(a,f.types,gen))),def=Math.max(0,...theirs.map(a=>mult(a,x.c.types,gen)));return{n:x.c.p.name,off,def,v:off-def+x.c.bst/1000}}).sort((a,b)=>b.v-a.v),best=r[0],risk=r.filter(x=>x.def>1);
+   const r=mine.map(x=>{const off=Math.max(0,...x.at.map(a=>mult(a,f.types,tg))),def=Math.max(0,...theirs.map(a=>mult(a,x.c.types,tg)));return{n:x.c.p.name,off,def,v:off-def+x.c.bst/1000}}).sort((a,b)=>b.v-a.v),best=r[0],risk=r.filter(x=>x.def>1);
    return `<p><b>${nice(f.p.name)}</b>${lv?' level '+lv:''} (${f.types.join('/')})<br>Best matchup: ${nice(best.n)}, hits ×${best.off}, takes up to ×${best.def}<br>Careful with: ${risk.map(x=>nice(x.n)).join(', ')||'nobody is weak to it'}</p>`}).join('')+'<small>Types only. Levels, stats, abilities, items and status moves are not counted.</small>'}
  function facts(list){const team=plan(list).filter(Boolean),count=(a,f)=>team.filter(c=>f(mult(a,c.types,gen))).length;
   return{'Pokémon':team.map(c=>nice(c.p.name)).join(', '),'Average base stat total':team.length?Math.round(team.reduce((s,c)=>s+c.bst,0)/team.length):0,
@@ -247,7 +409,7 @@ async Teams(){const NATIVE={Kanto:[1,151],Johto:[152,251],Hoenn:[252,386],Sinnoh
   const add=auto=>async()=>{const x={name:'Team '+(t.filter(y=>inR(y)&&/^Team \d+$/.test(y.name)).length+1),game,m:[]};if(auto)fill(x);t.push(x);await save();draw()};
   $('#pop').onchange=async e=>{if(!e.target.value)return;const{r,k,names}=common(e.target.value);region=localStorage.region=r;game=HOME[r];t.push({name:r+': '+k,game,m:names.split(' ').map(n=>({mon:n}))});await save();view()};$('#s').onclick=add(true);$('#n').onclick=add(false);
   main.querySelectorAll('[data-fill]').forEach(b=>b.onclick=async()=>{fill(t[b.dataset.fill]);await save();draw()});
-  main.querySelectorAll('[data-tr]').forEach(e=>e.onchange=()=>compare(e.dataset.tr,e.value?TRS[K][e.value].split(',').map(v=>v.split(' ')):[]));
+  main.querySelectorAll('[data-tr]').forEach(e=>e.onchange=()=>{const r=REGTR[region][e.value];compare(e.dataset.tr,r?r[0].split(',').map(v=>v.split(' ')):[],r?.[1])});
   main.querySelectorAll('[data-foe]').forEach(e=>e.onchange=()=>compare(e.dataset.foe,e.value.split(',').filter(v=>v.trim()).map(v=>[v])));
   main.querySelectorAll('[data-cmp]').forEach(e=>e.onchange=()=>side(e.dataset.cmp,e.value));
   main.querySelectorAll('[data-ask]').forEach(b=>b.onclick=async()=>{const i=b.dataset.ask,msg=await request(t[i],main.querySelector(`[data-req="${i}"]`).value);if(msg){$('#r'+i).textContent=msg;return}await save();draw()});
@@ -267,11 +429,15 @@ async Data(){main.innerHTML=`<p>The database comes from PokéAPI, a community so
  $('#u').onclick=async()=>{const c=await caches.open('pokenexus');await c.addAll(['./','index.html','app.js','manifest.json','icon.png'].map(u=>new Request(u,{cache:'reload'})));location.reload()};
  $('#e').onclick=async()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({teams:await get('user','teams')||[],custom:await get('user','custom')||[]})],{type:'application/json'}));a.download='pokenexus-backup.json';a.click()};
  $('#f').onchange=async e=>{try{const b=JSON.parse(await e.target.files[0].text());if(!Array.isArray(b.teams)||!Array.isArray(b.custom))throw 0;if(!confirm('Replace saved teams and custom games?'))return;await put('user','teams',b.teams);await put('user','custom',b.custom);$('#st').textContent='Restored.'}catch{$('#st').textContent='That is not a PokéNexus backup.'}}}};
-async function show(n){if(tab=='Teams')localStorage.game=HOME[region];if(tab=='Moves'){const d={3:'emerald',4:'platinum',5:'black-2',6:'x'};if((GAMES.find(g=>g[0]==localStorage.game)||[])[1]!=moveGen)localStorage.game=d[moveGen]}tab='Pokédex';game=localStorage.game||'emerald';if(HIDE.includes(game))game='emerald';current=n;curMove=curType=null;const p=await get('mon',n),[v,gen]=G(),vg=vgOf(p);
+async function show(n){if(current!==n)remember();if(tab=='Teams')localStorage.game=HOME[region];if(tab=='Moves'){const d={3:'emerald',4:'platinum',5:'black-2',6:'x'};if((GAMES.find(g=>g[0]==localStorage.game)||[])[1]!=moveGen)localStorage.game=d[moveGen]}tab='Pokédex';game=localStorage.game||'emerald';if(HIDE.includes(game))game='emerald';current=n;curMove=curType=null;const p=await get('mon',n),[v,gen]=G(),vg=vgOf(p);
  const chain=async(c,from)=>(from?`<li>${nice(from)} → ${nice(c.species.name)}: ${evoText(c.evolution_details,vg)}</li>`:'')+(await Promise.all(c.evolves_to.map(x=>chain(x,c.species.name)))).join('');
  const MT=Object.fromEntries((await all('move')).map(m=>[m.name,asOf(m,gen).type]));
  main.innerHTML=picker()+`<h2>#${p.id} ${nice(p.name)}</h2><p>Egg groups: ${p.eggs.map(nice)}. Hatch counter: ${p.hatch}. Female: ${p.female<0?'genderless':p.female*12.5+'%'}</p><h3>Evolution</h3><ul>${await chain(await get('evo',p.evo))}</ul>`+p.forms.map(f=>{const t=typesIn(f,gen),L=f.moves.flatMap(([m,d])=>d.filter(x=>x[0]==vg).map(x=>[m,x[1],x[2]])).sort((a,b)=>a[1].localeCompare(b[1])||a[2]-b[2]),E=f.enc.flatMap(a=>a.version_details.filter(d=>gamesFor(v).includes(d.version.name)).flatMap(d=>d.encounter_details.map(e=>`<li>${nice(a.location_area.name)} (${nice(d.version.name)}): ${nice(e.method.name)}, Lv ${e.min_level}–${e.max_level}, ${e.chance}% ${e.condition_values.map(c=>nice(c.name))}</li>`)));
  return `<details ${f==p.forms[0]?'open':''}><summary>${nice(f.name)} (may not exist in every game)</summary><p>Types: ${t.map(badge).join(' ')}<br>Defense: ${weak(t,gen)}<br>Abilities: ${f.abilities.map(a=>`<button onclick="showAbility('${a.split(' ')[0]}')">${nice(a)}</button>`).join(' ')}<span id="ab" style="display:block"></span></p><p><b>Base stats</b><br><small>Newest values. A few Pokémon had different stats in older games.</small></p><div style="overflow-x:auto"><table><tr><td>HP<td>Atk<td>Def<td>SpA<td>SpD<td>Spe<tr>${f.stats.map(v=>'<td>'+v[1]).join('')}</table></div><h3>Locations</h3><ul>${E.join('')||'<li>No verified data. This does not mean it is unavailable.</li>'}</ul><h3>Learnset</h3><table>${L.map(x=>`<tr><td><button onclick="showMove('${x[0]}')">${nice(x[0])}</button> ${badge(MT[x[0]])}<td>${nice(x[1])}<td>${x[2]||''}`).join('')||'<tr><td>No data for this game.'}</table></details>`}).join('')}
-function view(){if(curType&&tab=='Moves'&&!current&&!curMove)return showType(curType);game=regional()?HOME[region]:localStorage.game||'emerald';if(HIDE.includes(game))game='emerald';if(current)return show(current);if(curMove)return showMove(curMove);views[tab]()}
-$('nav').innerHTML=Object.keys(views).map(k=>`<button onclick="tab='${k}';current=curMove=curType=null;view()">${k}</button>`).join('');
+function view(){if(curType&&tab=='Moves'&&!current&&!curMove)return showType(curType);game=regional()?HOME[region]:localStorage.game||'emerald';if(HIDE.includes(game))game='emerald';if(current)return show(current);if(curMove)return showMove(curMove);return views[tab]()}
+$('nav').innerHTML=Object.keys(views).map(k=>`<button onclick="tab='${k}';remember();current=curMove=curType=null;view()">${k}</button>`).join('');
+const trail=[];
+function remember(){trail.push({tab,current,curMove,curType,y:scrollY});if(trail.length>50)trail.shift();scrollTo(0,0)}
+$('nav').insertAdjacentHTML('afterbegin','<button id="back">‹ Back</button>');
+$('#back').onclick=async()=>{const p=trail.pop();if(!p)return;({tab,current,curMove,curType}=p);await view();scrollTo(0,p.y)};
 navigator.serviceWorker?.register('sw.js');navigator.storage?.persist?.();open.then(view);
