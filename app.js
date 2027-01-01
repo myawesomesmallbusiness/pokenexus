@@ -140,7 +140,7 @@ async Teams(){const NATIVE={Kanto:[1,151],Johto:[152,251],Hoenn:[252,386],Sinnoh
  const walk=c=>c.evolves_to.forEach(x=>{if(here.has(x.species.name))parents.add(c.species.name);walk(x)});
  (await all('evo')).forEach(walk);
  const legend=id=>[144,145,146,150,151,243,244,245,249,250,251].includes(id)||id>=377&&id<=386||id>=480&&id<=494||id>=638&&id<=649||id>=716&&id<=721||id==772||id==773||id>=785;
- const skip='hyper-beam giga-impact explosion self-destruct focus-punch dream-eater solar-beam sky-attack last-resort snore synchronoise future-sight doom-desire'.split(' ');
+ const skip='hyper-beam giga-impact explosion self-destruct focus-punch dream-eater solar-beam sky-attack last-resort snore synchronoise future-sight doom-desire fake-out'.split(' ');
  const inR=x=>REGIONS[region].split(' ').includes(x.game);const cache={},K=HACKS[game]?game:vg;
  function info(p){if(cache[p.name])return cache[p.name];const f=p.forms[0],types=typesIn(f,gen),S=Object.fromEntries(f.stats),seen={};
   for(const[n,d]of f.moves){const m=MV[n],how=d.filter(x=>x[0]==vgOf(p)&&/level-up|machine|tutor|egg/.test(x[1]));if(!m||!how.length||skip.includes(n))continue;
@@ -149,7 +149,11 @@ async Teams(){const NATIVE={Kanto:[1,151],Johto:[152,251],Hoenn:[252,386],Sinnoh
    const score=power*acc/100*(types.includes(type)?1.5:1)*(phys?S.attack:S['special-attack']);
    const h=how.find(x=>x[1]=='level-up')||how[0];
    if(!seen[type]||score>seen[type].score)seen[type]={n,type,score,how:h[1]=='level-up'?'level '+h[2]:h[1]=='machine'?'TM/HM':h[1]}}
-  const moves=Object.values(seen).sort((a,b)=>b.score-a.score).slice(0,4);
+  const left=Object.values(seen).sort((a,b)=>b.score-a.score),moves=[],hit=new Set();
+  const take=m=>{moves.push(m);left.splice(left.indexOf(m),1);T.filter(d=>mult(m.type,[d],gen)>1).forEach(d=>hit.add(d))};
+  types.forEach(y=>{const m=left.find(v=>v.type==y);if(m)take(m)});
+  const gain=m=>T.filter(d=>!hit.has(d)&&mult(m.type,[d],gen)>1).length;
+  while(moves.length<4&&left.length)take([...left].sort((a,b)=>gain(b)-gain(a)||b.score-a.score)[0]);
   return cache[p.name]={p,types,moves,S,bst:f.stats.reduce((a,s)=>a+s[1],0),hits:T.filter(d=>moves.some(m=>mult(m.type,[d],gen)>1))}}
  const atk=T.filter(a=>gen>5||a!='fairy');
  const pool=[...here.values()].filter(p=>!parents.has(p.name)&&!legend(p.id)&&p.id>=NATIVE[region][0]&&p.id<=NATIVE[region][1]).map(info).filter(x=>x.bst>=400&&x.bst<=600&&x.moves.length);
@@ -162,7 +166,7 @@ async Teams(){const NATIVE={Kanto:[1,151],Johto:[152,251],Hoenn:[252,386],Sinnoh
  function fill(x){const team=x.m.map(s=>find(s?.mon)).filter(Boolean);
   for(let j=0;j<6;j++){if(x.m[j]?.mon)continue;const c=pick(team);if(!c)break;team.push(c);x.m[j]={mon:c.p.name,moves:c.moves.map(m=>m.n).join(', ')}}}
  function card(x,i,j){const s=x.m[j]||{},c=find(s.mon);
-  return `<details ${s.mon?'open':''}><summary>${j+1}. ${s.mon?nice(s.mon):'Empty slot'}</summary><input list="dex" data-i="${i}" data-j="${j}" data-k="mon" placeholder="Choose a Pokémon" value="${esc(s.mon)}">`+(c?`<p>${c.types.map(badge).join(' ')}<br><b>Strong against:</b> ${c.hits.join(', ')||'none'}<br><b>Weak to:</b> ${atk.filter(a=>mult(a,c.types,gen)>1).join(', ')||'none'}<br><b>Resists:</b> ${atk.filter(a=>mult(a,c.types,gen)<1).join(', ')||'none'}</p><p><b>Suggested moves:</b> ${c.moves.map(m=>`${nice(m.n)} ${badge(m.type)} ${m.how}`).join(', ')}</p>`:s.mon?'<p>Not found in this game’s data.</p>':'')+`<input data-i="${i}" data-j="${j}" data-k="moves" placeholder="Your moves" value="${esc(s.moves)}"><button data-swap="${i},${j}">Suggest a different one</button></details>`}
+  return `<details ${s.mon?'open':''}><summary>${j+1}. ${s.mon?nice(s.mon):'Empty slot'}</summary><input list="dex" data-i="${i}" data-j="${j}" data-k="mon" placeholder="Choose a Pokémon" value="${esc(s.mon)}">`+(c?`<p>${c.types.map(badge).join(' ')}<br><b>Strong against:</b> ${c.hits.join(', ')||'none'}<br><b>Weak to:</b> ${atk.filter(a=>mult(a,c.types,gen)>1).join(', ')||'none'}<br><b>Resists:</b> ${atk.filter(a=>mult(a,c.types,gen)<1).join(', ')||'none'}</p><p><b>Suggested moves:</b> ${c.moves.map(m=>`${nice(m.n)} ${badge(m.type)} ${m.how}`).join(', ')}</p>`:s.mon?'<p>Not found in this game’s data.</p>':'')+`<input data-i="${i}" data-j="${j}" data-k="moves" placeholder="Your moves" value="${esc(s.moves)}"><button data-best="${i},${j}">Use suggested moves</button> <button data-swap="${i},${j}">Suggest a different one</button></details>`}
  function summary(x){const team=x.m.map(s=>find(s?.mon)).filter(Boolean);if(!team.length)return'';
   const bad=atk.map(a=>[a,team.filter(c=>mult(a,c.types,gen)>1).length,team.filter(c=>mult(a,c.types,gen)<1).length]).filter(r=>r[1]>1&&r[1]>r[2]);
   const miss=atk.filter(d=>!team.some(c=>c.hits.includes(d)));
@@ -201,6 +205,7 @@ async Teams(){const NATIVE={Kanto:[1,151],Johto:[152,251],Hoenn:[252,386],Sinnoh
   main.querySelectorAll('[data-foe]').forEach(e=>e.onchange=()=>compare(e.dataset.foe,e.value.split(',').filter(v=>v.trim()).map(v=>[v])));
   main.querySelectorAll('[data-cmp]').forEach(e=>e.onchange=()=>side(e.dataset.cmp,e.value));
   main.querySelectorAll('[data-del]').forEach(b=>b.onclick=async()=>{if(!confirm('Delete this team?'))return;t.splice(b.dataset.del,1);await save();draw()});
+  main.querySelectorAll('[data-best]').forEach(b=>b.onclick=async()=>{const[i,j]=b.dataset.best.split(','),m=t[i].m[j],c=find(m?.mon);if(c){m.moves=c.moves.map(v=>v.n).join(', ');await save();draw()}});
   main.querySelectorAll('[data-swap]').forEach(b=>b.onclick=async()=>{const[i,j]=b.dataset.swap.split(','),m=t[i].m,old=find(m[j]?.mon),c=pick(m.filter((s,n)=>n!=j).map(s=>find(s?.mon)).concat(old).filter(Boolean));if(c){m[j]={mon:c.p.name,moves:c.moves.map(v=>v.n).join(', ')};await save();draw()}});
   main.querySelectorAll('[data-k]').forEach(e=>e.onchange=async()=>{const d=e.dataset,s=t[d.i].m[d.j]??={};s[d.k]=e.value;if(d.k=='mon')s.moves=find(e.value)?.moves.map(m=>m.n).join(', ')||'';await save();draw()})}
  draw()},
