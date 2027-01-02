@@ -343,16 +343,16 @@ async Teams(){const NATIVE={Kanto:[1,151],Johto:[152,251],Hoenn:[252,386],Sinnoh
   while(moves.length<4&&left.length)take([...left].sort((a,b)=>gain(b)-gain(a)||b.score-a.score)[0]);
   const boost=(S.attack>=S['special-attack']?'dragon-dance swords-dance bulk-up':'quiver-dance nasty-plot calm-mind').split(' ').find(n=>MV[n]&&f.moves.some(([m,d])=>m==n&&d.some(x=>x[0]==vgOf(p))));
   return cache[p.name]={p,types,moves,boost,cand:Object.values(seen).sort((a,b)=>b.score-a.score),S,bst:f.stats.reduce((a,s)=>a+s[1],0),hits:T.filter(d=>moves.some(m=>mult(m.type,[d],gen)>1))}}
- function plan(names){const used={},usedMove=new Set(),covered=new Set(),hitsOf=m=>T.filter(d=>mult(m.type,[d],gen)>1);
-  return names.map(n=>{const c=find(n);if(!c)return null;const left=[...c.cand],moves=[],self=new Set(),max=Math.max(...left.map(m=>m.score),1);
+ function plan(names,ban=[]){const used={},usedMove=new Set(),covered=new Set(),hitsOf=m=>T.filter(d=>mult(m.type,[d],gen)>1);
+  return names.map(n=>{const c=find(n);if(!c)return null;const left=c.cand.filter(m=>!ban.includes(m.n)),moves=[],self=new Set(),max=Math.max(...left.map(m=>m.score),1);
    const value=m=>hitsOf(m).filter(d=>!covered.has(d)&&!self.has(d)).length*3+hitsOf(m).filter(d=>!self.has(d)).length-(c.types.includes(m.type)?0:(used[m.type]||0)*100+(m.type=='normal'?50:0))-(usedMove.has(m.n)?6:0)+m.score/max*2;
    const take=m=>{moves.push(m);left.splice(left.indexOf(m),1);hitsOf(m).forEach(d=>self.add(d))};
    c.types.forEach(y=>{const m=left.find(v=>v.type==y);if(m)take(m)});
    while(moves.length<(c.boost?3:4)&&left.length)take([...left].sort((a,b)=>value(b)-value(a))[0]);
    for(const m of moves){used[m.type]=(used[m.type]||0)+1;usedMove.add(m.n);hitsOf(m).forEach(d=>covered.add(d))}
-   if(c.boost)moves.push({n:c.boost,type:MV[c.boost].type,how:'setup',setup:true});
-   for(const n of 'recover roost soft-boiled slack-off synthesis moonlight spore sleep-powder will-o-wisp thunder-wave toxic leech-seed substitute protect rest'.split(' ')){if(moves.length>3)break;if(MV[n]&&c.p.forms[0].moves.some(([m,d])=>m==n&&d.some(v=>v[0]==vgOf(c.p))))moves.push({n,type:MV[n].type,how:'support',setup:true})}return{...c,moves,hits:[...self]}})}
- const names=x=>[0,1,2,3,4,5].map(j=>x.m[j]?.mon),setMoves=(x,which)=>plan(names(x)).forEach((c,j)=>{if(c&&which(j))x.m[j].moves=c.moves.map(v=>v.n).join(', ')});
+   if(c.boost&&!ban.includes(c.boost))moves.push({n:c.boost,type:MV[c.boost].type,how:'setup',setup:true});
+   for(const n of 'recover roost soft-boiled slack-off synthesis moonlight spore sleep-powder will-o-wisp thunder-wave toxic leech-seed substitute protect rest'.split(' ')){if(moves.length>3)break;if(!ban.includes(n)&&MV[n]&&c.p.forms[0].moves.some(([m,d])=>m==n&&d.some(v=>v[0]==vgOf(c.p))))moves.push({n,type:MV[n].type,how:'support',setup:true})}return{...c,moves,hits:[...self]}})}
+ const names=x=>[0,1,2,3,4,5].map(j=>x.m[j]?.mon),setMoves=(x,which)=>plan(names(x),x.ban).forEach((c,j)=>{if(c&&which(j))x.m[j].moves=c.moves.map(v=>v.n).join(', ')});
  const atk=T.filter(a=>gen>5||a!='fairy');
  const pool=[...here.values()].filter(p=>!parents.has(p.name)&&!legend(p.id)&&p.id>=NATIVE[region][0]&&p.id<=NATIVE[region][1]).map(info).filter(x=>x.bst>=400&&x.bst<=600&&x.moves.length);
  const key=s=>s.trim().toLowerCase().replace(/ /g,'-'),find=s=>s&&here.has(key(s))?info(here.get(key(s))):null;
@@ -397,33 +397,47 @@ async Teams(){const NATIVE={Kanto:[1,151],Johto:[152,251],Hoenn:[252,386],Sinnoh
   const a=facts(t[i].m.map(s=>s?.mon).filter(Boolean)),b=facts(common(k).names.split(' '));
   if(!a['Pokémon']){box.textContent='Add Pokémon to your team first.';return}
   box.innerHTML=`<table><tr><td><td><b>Your team</b><td><b>${esc(common(k).k)}</b>${Object.keys(a).map(r=>`<tr><td>${r}<td>${a[r]}<td>${b[r]}`).join('')}</table><p><small>Move coverage uses the app’s suggested moves for both teams, or your typed moves in the breakdown. Types only, not levels, items or abilities.</small></p>`+breakdown(t[i].m,common(k).names.split(' '))}
- async function request(x,text){const q=text.toLowerCase().trim(),slots=[0,1,2,3,4,5],used=()=>x.m.map(s=>s?.mon&&key(s.mon)),say=m=>m;
-  const named=w=>w&&here.has(key(w))?key(w):null;
-  const put1=(j,n)=>{x.m[j]={mon:n,moves:''};setMoves(x,k=>k==j)};
-  const empty=slots.find(j=>!x.m[j]?.mon),weakest=()=>[...slots].sort((a,b)=>(find(x.m[a]?.mon)?.bst||0)-(find(x.m[b]?.mon)?.bst||0))[0];
-  const target=(q.match(/(?:replace|instead of|remove|swap(?: out)?) ([a-z0-9 .-]+?)(?: with| for|$)/)||[])[1],at=target?slots.find(j=>used()[j]==key(target)):undefined;
-  if(target&&at===undefined)return say(target+' is not on this team.');
-  if(/^remove /.test(q)){x.m[at]={};return''}
-  const want=q.replace(/.*?\b(with|add|give me|for)\b/,'').trim().replace(/^(a|an) /,'');
-  let n=named(want);
-  if(!n){const move=/move/.test(q),type=T.find(y=>new RegExp('\\b'+y+'\\b').test(q)),pseudo=/psu?edo|pseudo/.test(q);
-   if(!type&&!pseudo)return'I understand: replace X with Y, add X, remove X, give me a pseudo legendary, a fire type, or a pokemon with a fairy move.';
-   const P='dragonite tyranitar salamence metagross garchomp hydreigon goodra'.split(' ');
-   const list=[...here.keys()].filter(m=>!used().includes(m)&&!parents.has(m)&&!legend(here.get(m).id)).map(m=>info(here.get(m))).filter(c=>(!pseudo||P.includes(c.p.name))&&(!type||(move?c.cand.some(v=>v.type==type):c.types.includes(type))));
-   if(!list.length)return'Nothing in this game’s data matches that.';
-   list.sort((a,b)=>b.bst-a.bst);n=list[Math.floor(Math.random()*Math.min(6,list.length))].p.name}
-  const j=at??empty??weakest();put1(j,n);
-  const type=T.find(y=>new RegExp('\\b'+y+' move').test(q));
-  if(type){const c=find(n),m=c.cand.find(v=>v.type==type),list=x.m[j].moves.split(', ');if(m&&!list.includes(m.n)){list[Math.min(3,list.length)]=m.n;x.m[j].moves=list.join(', ')}}
-  return''}
- function draw(){main.innerHTML=picker()+`<h2>${region} teams</h2><p>Suggest a team, Fill empty slots and Suggest a different one use only Pokémon first introduced in ${region}. Build my own lets you choose any.</p><button id="s">Suggest a ${region} team</button> <button id="n">Build my own</button> <select id="pop"><option value="">Load a common team</option>${byRegion()}</select><p><small>Suggestions are estimates from types, stats and moves. They skip legendaries and do not check where or when you can catch a Pokémon or get a move. Stats and abilities are the latest versions.</small></p><datalist id="dex">${[...here.keys()].map(n=>`<option value="${n}">`).join('')}</datalist>`+(here.size?'':'<p>Download the database under Data first.</p>')+t.map((x,i)=>!inR(x)?'':`<h3>${esc(/^Team \d+$/.test(x.name)?'Team '+(t.slice(0,i).filter(y=>inR(y)&&/^Team \d+$/.test(y.name)).length+1):x.name)}</h3><input data-req="${i}" placeholder="Request: replace swampert with dugtrio"><button data-ask="${i}">Do it</button><p id="r${i}"></p><button data-fill="${i}">Fill empty slots</button> <button data-del="${i}">Delete team</button>${[0,1,2,3,4,5].map(j=>card(x,i,j)).join('')}${summary(x)}<h4>Compare with a common team</h4><select data-cmp="${i}"><option value="">Choose a team</option>${byRegion()}</select><div id="c${i}" style="overflow-x:auto"></div>${versus(i)}`).reverse().join('');
+ async function request(x,text){let q=' '+text.toLowerCase().replace(/[’']/g,'').replace(/[^a-z0-9]+/g,' ').trim()+' ';
+  const dist=(a,b)=>{let r=[...Array(b.length+1).keys()];for(let i=1;i<=a.length;i++){let p=r[0];r[0]=i;for(let j=1;j<=b.length;j++){const o=r[j];r[j]=Math.min(r[j]+1,r[j-1]+1,p+(a[i-1]!=b[j-1]));p=o}}return r[b.length]};
+  const dict=[...[...here.keys()].map(n=>['mon',n]),...Object.keys(MV).map(n=>['move',n])],w=q.trim().split(' '),found=[],skip='swap change want with more have make team like dont move moves pokemon type types give some another different fast strong tank bulky replace remove instead'.split(' ');
+  for(let i=0;i<w.length;i++)for(let n=3;n;n--){const s=w.slice(i,i+n).join('-');if(i+n>w.length||s.length<3||skip.includes(s))continue;
+   const hit=dict.find(d=>d[1]==s)||(s.length>4&&dict.find(d=>Math.abs(d[1].length-s.length)<2&&dist(d[1],s)<=(s.length>7?2:1)));if(hit){found.push({k:hit[0],n:hit[1]});i+=n-1;break}}
+  const mons_=found.filter(f=>f.k=='mon').map(f=>f.n),mvs=found.filter(f=>f.k=='move').map(f=>f.n),ty=T.filter(y=>new RegExp(' '+y+' ').test(q)&&!mvs.some(m=>m.includes(y)));
+  const neg=/ (dont|do not|doesnt|hate|dislike|remove|drop|delete|rid|no|not|without|replace|swap|change|instead|bad|sucks|boring|tired) /.test(q),out=[];
+  const slots=[0,1,2,3,4,5],on=n=>slots.find(j=>x.m[j]?.mon&&key(x.m[j].mon)==n),bst=j=>find(x.m[j]?.mon)?.bst||0;x.ban??=[];x.banMon??=[];x.banType??=[];
+  const ord='first second third fourth fifth sixth'.split(' ').findIndex(o=>q.includes(' '+o+' '));
+  if(/ undo /.test(q)){if(!x.prev)return'Nothing to undo.';x.m=x.prev;delete x.prev;return'Undone.'}
+  x.prev=JSON.parse(JSON.stringify(x.m));
+  const learns=(c,m)=>c.p.forms[0].moves.some(([n,d])=>n==m&&d.some(v=>v[0]==vgOf(c.p)));
+  const list=j=>(x.m[j].moves||plan(names(x),x.ban)[j]?.moves.map(v=>v.n).join(', ')||'').split(',').map(key).filter(Boolean);
+  function dropMove(j,m,want){const c=find(x.m[j].mon),cur=list(j),i=cur.indexOf(m);if(i<0)return;const next=want&&learns(c,want)?want:c.cand.map(v=>v.n).find(n=>!cur.includes(n)&&!x.ban.includes(n));if(next)cur[i]=next;else cur.splice(i,1);x.m[j].moves=cur.join(', ');out.push(`${x.m[j].mon}: ${m} → ${next||'removed'}.`)}
+  function pick2(test,sort){const c=[...here.values()].filter(p=>!parents.has(p.name)&&!legend(p.id)||/legendary/.test(q)&&!/pseudo/.test(q)&&legend(p.id)).map(info).filter(c=>on(c.p.name)===undefined&&!x.banMon.includes(c.p.name)&&!c.types.some(t=>x.banType.includes(t))&&test(c)).sort((a,b)=>sort(b)-sort(a));return c[Math.floor(Math.random()*Math.min(5,c.length))]?.p.name}
+  function put1(j,n){const old=x.m[j]?.mon;x.m[j]={mon:n,moves:''};setMoves(x,k=>k==j);out.push(old?`Swapped ${old} for ${n}.`:`Added ${n}.`)}
+  const free=()=>slots.find(j=>!x.m[j]?.mon)??[...slots].sort((a,b)=>bst(a)-bst(b))[0];
+  const trait=/ (fast|faster|speed|speedy) /.test(q)?c=>c.S.speed:/ (tank|tanky|bulky|bulkier|defensive) /.test(q)?c=>c.S.hp+c.S.defense+c.S['special-defense']:/ (strong|stronger|attacker|power|powerful|hits harder) /.test(q)?c=>Math.max(c.S.attack,c.S['special-attack']):null;
+  if(mvs.length){const holders=slots.filter(j=>x.m[j]?.mon&&(!mons_.length||mons_.includes(key(x.m[j].mon))));
+   if(neg){const[old,want]=mvs;x.ban.push(old);for(const j of holders)dropMove(j,old,want);if(!out.length)out.push(`Nobody uses ${old}. I will not suggest it again.`)}
+   else{const m=mvs[0],j=holders.find(j=>learns(find(x.m[j].mon),m));if(j===undefined)out.push(`Nobody there can learn ${m} in this game.`);else{const cur=list(j);if(!cur.includes(m)){if(cur.length>3)cur.pop();cur.push(m);x.m[j].moves=cur.join(', ')}out.push(`${x.m[j].mon} now has ${m}.`)}}}
+  else if(mons_.length){const olds=mons_.filter(n=>on(n)!==undefined),news=mons_.filter(n=>on(n)===undefined);
+   if(olds.length&&(neg||news.length))for(const n of olds){const j=on(n);if(neg)x.banMon.push(n);const r=news.shift()||pick2(c=>!ty.length||c.types.some(t=>ty.includes(t)),trait||(c=>c.bst));if(r)put1(j,r)}
+   else if(neg)out.push(`${mons_.join(', ')} is not on this team. I will not suggest it.`),x.banMon.push(...mons_);
+   for(const n of news)if(!neg)put1(ord>=0?ord:free(),n)}
+  else if(ty.length&&neg){x.banType.push(...ty);for(const j of slots)if(find(x.m[j]?.mon)?.types.some(t=>ty.includes(t))){const r=pick2(()=>true,c=>c.bst);if(r)put1(j,r)}if(!out.length)out.push(`No ${ty.join('/')} types from now on.`)}
+  else if(ty.length||trait||/pseudo|psuedo|legendary/.test(q)){const P='dragonite tyranitar salamence metagross garchomp hydreigon goodra'.split(' ');
+   const n=pick2(c=>(!ty.length||(/ move/.test(q)?c.cand.some(v=>ty.includes(v.type)):c.types.some(t=>ty.includes(t))))&&(!/pseudo|psuedo/.test(q)||P.includes(c.p.name))&&(!/ legendary/.test(q)||/pseudo|psuedo/.test(q)||legend(c.p.id)),trait||(c=>c.bst));
+   n?put1(ord>=0?ord:free(),n):out.push('Nothing in this game matches that.')}
+  else if(ord>=0&&x.m[ord]?.mon){const r=pick2(()=>true,c=>c.bst);if(r)put1(ord,r)}
+  else if(/ (new|another|different|redo|reroll|shuffle|change|dont like) /.test(q)&&/ (team|all|everything|these|this) /.test(q)){x.banMon.push(...x.m.map(s=>s?.mon).filter(Boolean));x.m=[];fill(x);out.push('Here is a different team.')}
+  else out.push('I did not catch that. Name a Pokémon, move or type, or say faster, tankier, stronger, new team or undo.');
+  return out.join(' ')||'Nothing needed changing.'}
+ function draw(){main.innerHTML=picker()+`<h2>${region} teams</h2><p>Suggest a team, Fill empty slots and Suggest a different one use only Pokémon first introduced in ${region}. Build my own lets you choose any.</p><button id="s">Suggest a ${region} team</button> <button id="n">Build my own</button> <select id="pop"><option value="">Load a common team</option>${byRegion()}</select><p><small>Suggestions are estimates from types, stats and moves. They skip legendaries and do not check where or when you can catch a Pokémon or get a move. Stats and abilities are the latest versions.</small></p><datalist id="dex">${[...here.keys()].map(n=>`<option value="${n}">`).join('')}</datalist>`+(here.size?'':'<p>Download the database under Data first.</p>')+t.map((x,i)=>!inR(x)?'':`<h3>${esc(/^Team \d+$/.test(x.name)?'Team '+(t.slice(0,i).filter(y=>inR(y)&&/^Team \d+$/.test(y.name)).length+1):x.name)}</h3><input data-req="${i}" placeholder="Tell me what to change"><button data-ask="${i}">Do it</button><p id="r${i}">${esc(x.say||'')}</p><button data-fill="${i}">Fill empty slots</button> <button data-del="${i}">Delete team</button>${[0,1,2,3,4,5].map(j=>card(x,i,j)).join('')}${summary(x)}<h4>Compare with a common team</h4><select data-cmp="${i}"><option value="">Choose a team</option>${byRegion()}</select><div id="c${i}" style="overflow-x:auto"></div>${versus(i)}`).reverse().join('');
   const add=auto=>async()=>{const x={name:'Team '+(t.filter(y=>inR(y)&&/^Team \d+$/.test(y.name)).length+1),game,m:[]};if(auto)fill(x);t.push(x);await save();draw()};
   $('#pop').onchange=async e=>{if(!e.target.value)return;const{r,k,names}=common(e.target.value);region=localStorage.region=r;game=HOME[r];t.push({name:r+': '+k,game,m:names.split(' ').map(n=>({mon:n}))});await save();view()};$('#s').onclick=add(true);$('#n').onclick=add(false);
   main.querySelectorAll('[data-fill]').forEach(b=>b.onclick=async()=>{fill(t[b.dataset.fill]);await save();draw()});
   main.querySelectorAll('[data-tr]').forEach(e=>e.onchange=()=>{const r=REGTR[region][e.value];compare(e.dataset.tr,r?r[0].split(',').map(v=>v.split(' ')):[],r?.[1]);$('#v'+e.dataset.tr).insertAdjacentHTML('afterbegin',gymInfo(e.value))});
   main.querySelectorAll('[data-foe]').forEach(e=>e.onchange=()=>compare(e.dataset.foe,e.value.split(',').filter(v=>v.trim()).map(v=>[v])));
   main.querySelectorAll('[data-cmp]').forEach(e=>e.onchange=()=>side(e.dataset.cmp,e.value));
-  main.querySelectorAll('[data-ask]').forEach(b=>b.onclick=async()=>{const i=b.dataset.ask,msg=await request(t[i],main.querySelector(`[data-req="${i}"]`).value);if(msg){$('#r'+i).textContent=msg;return}await save();draw()});
+  main.querySelectorAll('[data-ask]').forEach(b=>b.onclick=async()=>{const i=b.dataset.ask;t[i].say=await request(t[i],main.querySelector(`[data-req="${i}"]`).value);await save();draw()});
   main.querySelectorAll('[data-del]').forEach(b=>b.onclick=async()=>{if(!confirm('Delete this team?'))return;t.splice(b.dataset.del,1);await save();draw()});
   main.querySelectorAll('[data-best]').forEach(b=>b.onclick=async()=>{const[i,j]=b.dataset.best.split(','),m=t[i].m[j],c=find(m?.mon);if(c){setMoves(t[i],n=>n==j);await save();draw()}});
   main.querySelectorAll('[data-swap]').forEach(b=>b.onclick=async()=>{const[i,j]=b.dataset.swap.split(','),m=t[i].m,old=find(m[j]?.mon),c=pick(m.filter((s,n)=>n!=j).map(s=>find(s?.mon)).concat(old).filter(Boolean));if(c){m[j]={mon:c.p.name,moves:''};setMoves(t[i],n=>n==j);await save();draw()}});
